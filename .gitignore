@@ -32,3 +32,4 @@ archive (3)/
 archive (4)/
 archive (5)/
 *.csv
+.env
