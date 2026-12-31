@@ -4,8 +4,6 @@ import NotificationDrawer from '../common/NotificationDrawer';
 import MainDashboard from './MainDashboard';
 import PatientRecords from './PatientRecords';
 import DoctorManagement from './DoctorManagement';
-import BedManagement from './BedManagement';
-import BillingManagement from './BillingManagement';
 import Prescriptions from '../doctor/Prescriptions';
 import Schedules from '../common/Schedules';
 import ClinicalReports from '../common/ClinicalReports';
@@ -14,8 +12,6 @@ const ADMIN_NAV = [
   { id: 'dashboard', label: 'Hospital Overview', icon: 'dashboard' },
   { id: 'records', label: 'Patient Management', icon: 'personal_injury' },
   { id: 'doctors', label: 'Doctor Management', icon: 'medical_services' },
-  { id: 'beds', label: 'Bed Management', icon: 'bed' },
-  { id: 'billing', label: 'Billing & Invoices', icon: 'receipt_long' },
   { id: 'schedules', label: 'Appointments', icon: 'event' },
   { id: 'reports', label: 'Reports', icon: 'analytics' },
   { id: 'prescriptions', label: 'Medications', icon: 'medication' }
@@ -170,8 +166,6 @@ export default function AdminLayout({ onLogout }) {
             {activeAdminTab === 'dashboard' && <MainDashboard />}
             {activeAdminTab === 'records' && <PatientRecords />}
             {activeAdminTab === 'doctors' && <DoctorManagement />}
-            {activeAdminTab === 'beds' && <BedManagement />}
-            {activeAdminTab === 'billing' && <BillingManagement />}
             {activeAdminTab === 'schedules' && <Schedules />}
             {activeAdminTab === 'reports' && <ClinicalReports />}
             {activeAdminTab === 'prescriptions' && <Prescriptions />}
