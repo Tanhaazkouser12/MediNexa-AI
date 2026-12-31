@@ -1,7 +1,18 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { aiDiagnosticModel } from '../data/mockData';
+import {
+  aiDiagnosticModel,
+  initialPatients,
+  initialBeds,
+  initialInvoices,
+  demoAppointments,
+  demoSchedules,
+  demoClinicalReports,
+  demoClinicalNotes,
+  demoNotifications,
+  demoDoctors
+} from '../data/mockData';
 import { getDiagnosisPrescription } from '../data/datasetClassifier';
-import { supabase } from '../lib/supabaseClient';
+import { supabase, isDemoMode } from '../lib/supabaseClient';
 import {
   mapPatientRow,
   mapBedRow,
@@ -20,6 +31,13 @@ const DEFAULT_TITLES = {
   admin: 'Administrator',
   doctor: 'Attending Physician',
   patient: 'Patient Care Portal'
+};
+
+// Deterministic demo credentials for reviewing the dashboards without Supabase
+const DEMO_ACCOUNTS = {
+  'admin@medinexa.health': { password: 'demo1234', role: 'admin', name: 'Sarah Jenkins', title: 'Chief Hospital Administrator', department: 'Hospital Administration' },
+  'doctor@medinexa.health': { password: 'demo1234', role: 'doctor', name: 'S. Chen', title: 'Attending Physician', department: 'Pulmonology' },
+  'patient@medinexa.health': { password: 'demo1234', role: 'patient', name: 'Jane A. Doe', title: 'Patient', department: null }
 };
 
 const mapProfileToUser = (profile, authEmail) => ({
@@ -74,7 +92,20 @@ export const AppProvider = ({ children }) => {
     { sender: "assistant", text: "Hello, I'm your MediNexa Care Assistant. How can I help you today?", time: "09:00 AM" }
   ]);
 
-  const selectedPatient = patients.find(p => p.id === selectedPatientId) || patients[0] || null;
+  // Demo mode: local UI-only copies of mock collections so views stay interactive
+  const [demoPatients, setDemoPatients] = useState(initialPatients);
+  const [demoBeds, setDemoBeds] = useState(initialBeds);
+  const [demoInvoices, setDemoInvoices] = useState(initialInvoices);
+  const [demoAppointmentsState, setDemoAppointmentsState] = useState(demoAppointments);
+  const [demoSchedulesState, setDemoSchedulesState] = useState(demoSchedules);
+  const [demoReportsState, setDemoReportsState] = useState(demoClinicalReports);
+  const [demoNotesState, setDemoNotesState] = useState(demoClinicalNotes);
+  const [demoNotificationsState, setDemoNotificationsState] = useState(demoNotifications);
+
+  const selectedDemoPatient = demoPatients.find((p) => p.id === selectedPatientId) || demoPatients[0] || null;
+  const selectedPatient = isDemoMode
+    ? selectedDemoPatient
+    : patients.find(p => p.id === selectedPatientId) || patients[0] || null;
   const isStaff = currentRole === 'admin' || currentRole === 'doctor';
 
   const resetRoleTabs = useCallback((role) => {
@@ -100,6 +131,26 @@ export const AppProvider = ({ children }) => {
 
   // Initialize session and subscribe to auth state changes
   useEffect(() => {
+    if (isDemoMode) {
+      // Restore a prior demo sign-in from this browser session
+      const stored = window.sessionStorage.getItem('medinexa_demo_role');
+      if (stored && ALLOWED_ROLES.has(stored)) {
+        const acct = Object.values(DEMO_ACCOUNTS).find((a) => a.role === stored);
+        setProfile({
+          id: `demo-${stored}`,
+          email: `${stored}@medinexa.health`,
+          full_name: acct?.name || stored,
+          role: stored,
+          title: acct?.title || stored,
+          department: acct?.department || null,
+          phone: null
+        });
+        setSession({ demo: true, user: { id: `demo-${stored}` } });
+      }
+      setAuthLoading(false);
+      return;
+    }
+
     let isMounted = true;
 
     const initAuth = async () => {
@@ -132,6 +183,8 @@ export const AppProvider = ({ children }) => {
 
     initAuth();
 
+    if (isDemoMode) return;
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!isMounted) return;
       // Only update session synchronously here; profile fetching runs in the effect below
@@ -152,6 +205,8 @@ export const AppProvider = ({ children }) => {
 
   // Fetch profile whenever the authenticated user ID changes
   useEffect(() => {
+    if (isDemoMode) return;
+
     const userId = session?.user?.id;
     if (!userId) return;
 
@@ -198,6 +253,31 @@ export const AppProvider = ({ children }) => {
 
   const signIn = async (email, password) => {
     setAuthError('');
+
+    if (isDemoMode) {
+      const key = email.trim().toLowerCase();
+      const acct = DEMO_ACCOUNTS[key];
+      if (!acct || acct.password !== password) {
+        const err = new Error('Invalid demo credentials. Use admin@ / doctor@ / patient@medinexa.health with password demo1234.');
+        setAuthError(err.message);
+        throw err;
+      }
+      const demoProfile = {
+        id: `demo-${acct.role}`,
+        email: key,
+        full_name: acct.name,
+        role: acct.role,
+        title: acct.title,
+        department: acct.department,
+        phone: null
+      };
+      window.sessionStorage.setItem('medinexa_demo_role', acct.role);
+      setSession({ demo: true, user: { id: demoProfile.id } });
+      setProfile(demoProfile);
+      resetRoleTabs(demoProfile.role);
+      return demoProfile;
+    }
+
     const { data, error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password
@@ -215,6 +295,26 @@ export const AppProvider = ({ children }) => {
   };
 
   const signUpPatient = async ({ fullName, email, password }) => {
+    setAuthError('');
+
+    if (isDemoMode) {
+      // Demo registration signs the user straight into the patient portal
+      const demoProfile = {
+        id: 'demo-patient-self',
+        email: email.trim(),
+        full_name: fullName.trim(),
+        role: 'patient',
+        title: 'Patient',
+        department: null,
+        phone: null
+      };
+      window.sessionStorage.setItem('medinexa_demo_role', 'patient');
+      setSession({ demo: true, user: { id: demoProfile.id } });
+      setProfile(demoProfile);
+      resetRoleTabs('patient');
+      return { requiresConfirmation: false, profile: demoProfile };
+    }
+
     setAuthError('');
     const cleanEmail = email.trim();
     const cleanName = fullName.trim();
@@ -256,6 +356,28 @@ export const AppProvider = ({ children }) => {
 
   const signOut = async () => {
     setAuthError('');
+
+    if (isDemoMode) {
+      window.sessionStorage.removeItem('medinexa_demo_role');
+      setSession(null);
+      setProfile(null);
+      setPatients([]);
+      setSelectedPatientId(null);
+      setBeds([]);
+      setInvoices([]);
+      setAppointments([]);
+      setSchedules([]);
+      setClinicalReports([]);
+      setClinicalNotes([]);
+      setNotifications([]);
+      setDataError('');
+      setIsNewNoteModalOpen(false);
+      setIsPatientChatOpen(false);
+      setIsBedModalOpen(false);
+      setIsInvoiceModalOpen(false);
+      return;
+    }
+
     const { error } = await supabase.auth.signOut();
     if (error) {
       setAuthError(error.message);
@@ -281,6 +403,22 @@ export const AppProvider = ({ children }) => {
 
   // Load hospital operational data from Supabase for Admin / Doctor staff sessions
   const loadStaffData = useCallback(async () => {
+    if (isDemoMode) {
+      // Demo mode: seed from mock collections; no Supabase calls
+      setPatients(demoPatients);
+      setSelectedPatientId((prev) =>
+        prev && demoPatients.some((p) => p.id === prev) ? prev : demoPatients[0]?.id || null
+      );
+      setBeds(demoBeds);
+      setInvoices(demoInvoices);
+      setAppointments(demoAppointmentsState);
+      setSchedules(demoSchedulesState);
+      setClinicalReports(demoReportsState);
+      setClinicalNotes(demoNotesState);
+      setNotifications(demoNotificationsState);
+      return;
+    }
+
     if (!session?.user || !isStaff) return;
 
     setDataLoading(true);
@@ -370,15 +508,34 @@ export const AppProvider = ({ children }) => {
     } finally {
       setDataLoading(false);
     }
-  }, [session?.user, isStaff]);
+  }, [session?.user, isStaff, demoPatients, demoBeds, demoInvoices, demoAppointmentsState, demoSchedulesState, demoReportsState, demoNotesState, demoNotificationsState]);
 
   useEffect(() => {
+    if (isDemoMode && currentRole) {
+      loadStaffData();
+      return;
+    }
     if (session?.user && isStaff) {
       loadStaffData();
     }
-  }, [session?.user, isStaff, loadStaffData]);
+  }, [session?.user, isStaff, currentRole, loadStaffData]);
 
   const addNotification = useCallback(async ({ title, message, type = 'info', recipientId = null }) => {
+    if (isDemoMode) {
+      const demoNotif = {
+        id: `notif-${Date.now()}`,
+        recipientId,
+        title,
+        message,
+        type,
+        isRead: false,
+        time: 'Just now',
+        createdAt: new Date().toISOString()
+      };
+      setNotifications((prev) => [demoNotif, ...prev]);
+      return demoNotif;
+    }
+
     const { data, error } = await supabase
       .from('notifications')
       .insert({

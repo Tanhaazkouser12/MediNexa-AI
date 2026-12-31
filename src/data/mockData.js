@@ -217,6 +217,61 @@ export const initialInvoices = [
   }
 ];
 
+// Demo-mode collections (used only when Supabase env vars are not configured).
+// Shapes mirror the dbMappers output so views can swap to live data later.
+export const demoAppointments = [
+  {
+    id: "apt-1", patientId: "p1", patientName: "Marcus T. Anderson",
+    type: "Diagnostic Scanner Reservation", scannerType: "CT Thorax High-Resolution",
+    symptoms: "Shortness of breath, persistent cough", date: "2026-01-05", time: "10:30 AM",
+    status: "Confirmed", doctor: "Dr. S. Chen — Pulmonology & Respiratory", department: "Radiology / Imaging"
+  },
+  {
+    id: "apt-2", patientId: "p2", patientName: "Jane A. Doe",
+    type: "Doctor Consultation", scannerType: "N/A (Clinical Consultation)",
+    symptoms: "Follow-up on cardiac recovery", date: "2026-01-06", time: "09:00 AM",
+    status: "Confirmed", doctor: "Dr. Sarah Jenkins — Chief of Staff", department: "Clinical Outpatient"
+  },
+  {
+    id: "apt-3", patientId: "p3", patientName: "Eleanor Rigby",
+    type: "Doctor Consultation", scannerType: "N/A (Clinical Consultation)",
+    symptoms: "Recurring migraines", date: "2026-01-07", time: "02:00 PM",
+    status: "Pending", doctor: "Dr. T. Nguyen — Neurology Specialist", department: "Clinical Outpatient"
+  }
+];
+
+export const demoSchedules = [
+  { id: "sch-1", title: "Cardiac Cath Lab Session", physician: "Dr. Sarah Jenkins", department: "Cardiology", date: "2026-01-05", time_window: "08:00 AM - 11:00 AM", event_type: "Procedure", location: "Cath Lab 2", status: "Scheduled" },
+  { id: "sch-2", title: "Oncology Tumor Board", physician: "Dr. K. Patel", department: "Oncology", date: "2026-01-06", time_window: "02:00 PM - 03:30 PM", event_type: "Meeting", location: "Conference Room B", status: "Scheduled" },
+  { id: "sch-3", title: "General Ward Rounds", physician: "Dr. H. Smith", department: "Internal Medicine", date: "2026-01-06", time_window: "07:00 AM - 09:00 AM", event_type: "Rounds", location: "Ward A", status: "Scheduled" }
+];
+
+export const demoClinicalReports = [
+  { id: "rep-1", title: "Monthly Clinical Outcomes Summary", department: "Quality & Safety", author: "Dr. Sarah Jenkins", date: "Dec 28, 2025", period: "December 2025", metricsSummary: "Readmission rate 4.2% (-0.8 MoM). Average LOS 4.6 days. Sepsis bundle compliance 91%.", status: "Published", type: "Outcome" },
+  { id: "rep-2", title: "AI Diagnostic Accuracy Audit", department: "Radiology", author: "AI Governance Committee", date: "Dec 21, 2025", period: "Q4 2025", metricsSummary: "1,240 scans analyzed. Model agreement with radiologist 94.6%. 3 escalated discrepancies.", status: "Published", type: "AI Audit" },
+  { id: "rep-3", title: "Ward B Infection Control Review", department: "Neurology", author: "Infection Control Unit", date: "Dec 15, 2025", period: "November 2025", metricsSummary: "HAI rate 1.9 per 1,000 bed days. Hand hygiene compliance 88%. No outbreaks.", status: "Draft", type: "Safety" }
+];
+
+export const demoClinicalNotes = [
+  { id: "note-1", patientId: "p1", authorId: null, authorName: "Dr. S. Chen", noteText: "Continue current bronchodilator regimen. Monitor SpO2 closely overnight; escalate if below 90%.", createdAt: "2025-12-30T08:12:00Z" },
+  { id: "note-2", patientId: "p2", authorId: null, authorName: "Dr. Sarah Jenkins", noteText: "Troponin trending down. Patient stable for step-down evaluation in 48 hours.", createdAt: "2025-12-30T06:45:00Z" },
+  { id: "note-3", patientId: "p3", authorId: null, authorName: "Dr. T. Nguyen", noteText: "Migraine frequency unchanged on prophylaxis. Review trigger diary at next visit.", createdAt: "2025-12-29T15:30:00Z" }
+];
+
+export const demoNotifications = [
+  { id: "notif-1", recipientId: null, title: "Critical Vitals Alert", message: "Sarah Connor (Bed A8) SpO2 dropped to 89%. Immediate review requested.", type: "alert", isRead: false, time: "5 min ago", createdAt: "2025-12-31T08:55:00Z" },
+  { id: "notif-2", recipientId: null, title: "New Patient Admitted", message: "Marcus T. Anderson admitted to Ward A. Diagnosis: COPD exacerbation.", type: "success", isRead: false, time: "1 hr ago", createdAt: "2025-12-31T07:50:00Z" },
+  { id: "notif-3", recipientId: null, title: "Appointment Booked", message: "Eleanor Rigby booked a Neurology consultation for Jan 07, 02:00 PM.", type: "info", isRead: true, time: "3 hrs ago", createdAt: "2025-12-31T05:40:00Z" }
+];
+
+export const demoDoctors = [
+  { id: "doc-1", name: "Dr. Sarah Jenkins", specialty: "Cardiology & Critical Care", role: "Attending Physician", status: "On Duty", assignedPatients: 14, rating: "4.9", phone: "+91 98110 12345", email: "s.jenkins@medinexa.health", shift: "07:00 - 19:00" },
+  { id: "doc-2", name: "Dr. S. Chen", specialty: "Pulmonology & Respiratory Medicine", role: "Attending Physician", status: "On Duty", assignedPatients: 11, rating: "4.8", phone: "+91 98110 22345", email: "s.chen@medinexa.health", shift: "07:00 - 19:00" },
+  { id: "doc-3", name: "Dr. T. Nguyen", specialty: "Neurology & Neuro-Oncology", role: "Consultant", status: "On Call", assignedPatients: 9, rating: "4.9", phone: "+91 98110 32345", email: "t.nguyen@medinexa.health", shift: "19:00 - 07:00" },
+  { id: "doc-4", name: "Dr. K. Patel", specialty: "Oncology & Internal Medicine", role: "Consultant", status: "On Duty", assignedPatients: 12, rating: "4.7", phone: "+91 98110 42345", email: "k.patel@medinexa.health", shift: "07:00 - 19:00" },
+  { id: "doc-5", name: "Dr. H. Smith", specialty: "Internal & Preventive Medicine", role: "Resident", status: "Off Duty", assignedPatients: 7, rating: "4.6", phone: "+91 98110 52345", email: "h.smith@medinexa.health", shift: "19:00 - 07:00" }
+];
+
 export const aiDiagnosticModel = {
   scanInfo: {
     type: "CT Thorax w/o Contrast",
