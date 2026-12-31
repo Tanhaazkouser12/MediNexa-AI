@@ -1,94 +1,137 @@
+
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 
+const PORTALS = {
+  admin: {
+    title: 'Administrator Portal',
+    subtitle: 'Manage hospital operations and services',
+    icon: 'admin_panel_settings',
+    color: '#075985',
+    light: '#e0f2fe',
+    button: '#075985',
+    description: 'Authorized hospital administrators only'
+  },
+  doctor: {
+    title: 'Doctor Portal',
+    subtitle: 'Your clinical workspace',
+    icon: 'medical_services',
+    color: '#0f766e',
+    light: '#ccfbf1',
+    button: '#0f766e',
+    description: 'Secure access for medical professionals'
+  },
+  patient: {
+    title: 'Patient Portal',
+    subtitle: 'Your health, all in one place',
+    icon: 'personal_injury',
+    color: '#c2410c',
+    light: '#ffedd5',
+    button: '#ea580c',
+    description: 'Access your personal healthcare services'
+  }
+};
+
 export default function LoginPage() {
-  const { signIn, signUpPatient, authError, setAuthError } = useApp();
+  const { signIn, signUpPatient, signOut, authError, setAuthError } = useApp();
 
-  const [mode, setMode] = useState('login'); // 'login' | 'user_register'
-  const [selectedPortal, setSelectedPortal] = useState('admin'); // Visual guide only; actual role comes from DB profile
+  const [portal, setPortal] = useState(null);
+  const [mode, setMode] = useState('login');
 
-  // Login state
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+
   const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Patient User Register state
-  const [regName, setRegName] = useState('');
-  const [regEmail, setRegEmail] = useState('');
-  const [regPassword, setRegPassword] = useState('');
-  const [showRegPassword, setShowRegPassword] = useState(false);
+  const currentPortal = portal ? PORTALS[portal] : null;
 
-  const displayedError = errorMessage || authError;
-
-  const handleModeSwitch = (nextMode) => {
-    setMode(nextMode);
+  const clearMessages = () => {
     setErrorMessage('');
     setInfoMessage('');
     setAuthError('');
   };
 
-  const handleLoginSubmit = async (e) => {
-    e.preventDefault();
-    setErrorMessage('');
-    setInfoMessage('');
-    setAuthError('');
+  const openPortal = (role) => {
+    setPortal(role);
+    setMode('login');
+    setEmail('');
+    setPassword('');
+    clearMessages();
+  };
 
-    if (!loginEmail.trim() || !loginPassword) {
-      setErrorMessage('Please enter both your email address and password.');
+  const goBack = () => {
+    setPortal(null);
+    setMode('login');
+    setEmail('');
+    setPassword('');
+    setFullName('');
+    clearMessages();
+  };
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    clearMessages();
+
+    if (!email.trim() || !password) {
+      setErrorMessage('Please enter your email and password.');
       return;
     }
 
     setIsSubmitting(true);
+
     try {
-      await signIn(loginEmail, loginPassword);
-      // App.jsx automatically redirects based on profile.role from Supabase
+      const profile = await signIn(email, password);
+
+      if (!profile || profile.role !== portal) {
+        await signOut();
+        throw new Error(
+          `This account does not have ${portal} portal access. Please select the correct portal for your account.`
+        );
+      }
+
+      // App.jsx automatically opens the dashboard for the authenticated role.
     } catch (err) {
-      setErrorMessage(err?.message || 'Sign in failed. Please check your credentials.');
+      setErrorMessage(err?.message || 'Unable to sign in. Please check your credentials.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handlePatientRegisterSubmit = async (e) => {
+  const handleRegistration = async (e) => {
     e.preventDefault();
-    setErrorMessage('');
-    setInfoMessage('');
-    setAuthError('');
+    clearMessages();
 
-    if (!regName.trim() || !regEmail.trim() || !regPassword) {
-      setErrorMessage('Please fill in all registration fields.');
+    if (!fullName.trim() || !email.trim() || !password) {
+      setErrorMessage('Please complete all registration fields.');
       return;
     }
 
-    if (regPassword.length < 6) {
-      setErrorMessage('Password must be at least 6 characters long.');
+    if (password.length < 6) {
+      setErrorMessage('Password must contain at least 6 characters.');
       return;
     }
 
     setIsSubmitting(true);
+
     try {
       const result = await signUpPatient({
-        fullName: regName,
-        email: regEmail,
-        password: regPassword
+        fullName,
+        email,
+        password
       });
 
       if (result.requiresConfirmation) {
         setInfoMessage(
-          `Account created for ${regName.trim()}! Please check ${regEmail.trim()} to confirm your email before signing in.`
+          `Account created! Please confirm your email address: ${email.trim()}`
         );
         setMode('login');
-        setSelectedPortal('patient');
-        setLoginEmail(regEmail.trim());
-        setLoginPassword('');
-        setRegName('');
-        setRegEmail('');
-        setRegPassword('');
+        setPassword('');
+        setFullName('');
       }
-      // If session is returned immediately, App.jsx redirects to /patient automatically
     } catch (err) {
       setErrorMessage(err?.message || 'Registration failed. Please try again.');
     } finally {
@@ -96,280 +139,326 @@ export default function LoginPage() {
     }
   };
 
+  const Brand = () => (
+    <div className="flex items-center gap-3">
+      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#005963] to-[#003b42] flex items-center justify-center text-white shadow-lg">
+        <span className="material-symbols-outlined text-3xl">
+          health_and_safety
+        </span>
+      </div>
+      <div>
+        <div className="text-2xl font-black tracking-tight">
+          <span className="text-[#005963]">MediNexa</span>
+          <span className="text-[#e65c00]"> AI</span>
+        </div>
+        <p className="text-xs text-slate-500 font-semibold">
+          Healthcare Management Platform
+        </p>
+      </div>
+    </div>
+  );
+
+  const InputField = ({ label, type = 'text', value, onChange, placeholder, name, autoComplete }) => (
+    <div className="space-y-1.5">
+      <label htmlFor={name} className="text-sm font-semibold text-slate-700">
+        {label}
+      </label>
+      <input
+        id={name}
+        type={type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        required
+        className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-slate-800 outline-none focus:border-[#005963] focus:ring-2 focus:ring-[#005963]/10 transition"
+      />
+    </div>
+  );
+
   return (
-    <div
-      className="h-screen w-screen flex flex-col items-center justify-center p-4 bg-background text-on-background bg-cover bg-center bg-no-repeat relative overflow-hidden"
-      style={{
-        backgroundImage: `linear-gradient(rgba(248, 249, 255, 0.75), rgba(248, 249, 255, 0.75)), url('https://lh3.googleusercontent.com/aida-public/AB6AXuDfLloCzTMRXa1Gn0HvFnJLhE4tpeMa8ZJoglSpBH73wBzKm28eioT1XMCD0Z0VyAqLacAClOThKsQNPrhQ3h4qRsY1FszDUMHrE-EeQbLe3RLGTPmsxyuTETK0yhvGt0_GiRhM3LUUOj3-a_0U1eBu32YNhALLxRnhl-iFE8PuHLY6XkWlalJxq9gTmFqTIOY7aol7xxNQFn6RR0LS5wY1aa-gLqnYwDH_qiGc4CpZEc1_Lflpbc4')`
-      }}
-    >
-      <main className="w-full max-w-md animate-in fade-in zoom-in-95 duration-300 z-10">
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden">
-          <div className="p-8">
-            {/* Header / MediNexa AI Brand */}
-            <div className="flex items-center gap-3 mb-6">
-              <div className="flex items-center justify-center w-11 h-11 rounded-2xl bg-gradient-to-br from-[#005963] to-[#003b42] text-white shadow-md">
-                <span className="material-symbols-outlined text-[26px] text-amber-300 icon-filled">
-                  health_and_safety
+    <div className="min-h-screen w-full bg-[#f4f8fa] text-slate-800 flex flex-col">
+      <header className="w-full px-6 md:px-12 py-5 bg-white border-b border-slate-100">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <Brand />
+          <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-slate-500">
+            <span className="material-symbols-outlined text-green-600">
+              verified_user
+            </span>
+            Secure Healthcare Access
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 flex items-center justify-center px-5 py-12">
+        {!portal ? (
+          <div className="w-full max-w-5xl">
+            <div className="text-center mb-10">
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#e0f2f1] text-[#005963] text-xs font-bold mb-5">
+                <span className="material-symbols-outlined text-sm">
+                  shield_with_heart
                 </span>
+                YOUR DIGITAL HEALTHCARE PARTNER
               </div>
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-display-lg text-2xl font-black text-[#005963]">MediNexa</span>
-                  <span className="font-display-lg text-2xl font-bold text-[#e65c00]">AI</span>
-                </div>
-                <p className="text-[11px] font-semibold text-slate-500">Healthcare AI Platform</p>
-              </div>
+
+              <h1 className="text-3xl md:text-5xl font-black text-slate-800 mb-4">
+                Welcome to MediNexa AI
+              </h1>
+
+              <p className="text-slate-500 text-base md:text-lg max-w-2xl mx-auto">
+                Choose your secure portal to continue to your personalized
+                healthcare workspace.
+              </p>
             </div>
 
-            {/* Top Navigation Mode Tabs */}
-            <div className="flex border-b border-slate-200 mb-6 text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => handleModeSwitch('login')}
-                className={`flex-1 pb-2.5 transition-all ${
-                  mode === 'login'
-                    ? 'text-[#005963] border-b-2 border-[#005963]'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => handleModeSwitch('user_register')}
-                className={`flex-1 pb-2.5 transition-all ${
-                  mode === 'user_register'
-                    ? 'text-[#ea580c] border-b-2 border-[#ea580c]'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Patient Registration
-              </button>
-            </div>
-
-            {/* Info / Registration Banner */}
-            {infoMessage && (
-              <div className="mb-4 p-3 bg-green-50 border border-green-200 text-green-800 text-xs rounded-xl flex items-start gap-2">
-                <span className="material-symbols-outlined text-[18px] shrink-0">check_circle</span>
-                <span>{infoMessage}</span>
-              </div>
-            )}
-
-            {/* Error Banner */}
-            {displayedError && (
-              <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-start gap-2">
-                <span className="material-symbols-outlined text-[18px] shrink-0">warning</span>
-                <span>{displayedError}</span>
-              </div>
-            )}
-
-            {/* SIGN IN FORM */}
-            {mode === 'login' ? (
-              <>
-                {/* Portal Tabs (informational; role is verified against Supabase profiles) */}
-                <div className="mb-4">
-                  <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                    Portal Access
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {Object.entries(PORTALS).map(([role, item]) => (
+                <button
+                  key={role}
+                  type="button"
+                  onClick={() => openPortal(role)}
+                  className="group text-left bg-white border border-slate-200 rounded-3xl p-7 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-200"
+                >
+                  <div
+                    className="w-16 h-16 rounded-2xl flex items-center justify-center mb-6"
+                    style={{ backgroundColor: item.light, color: item.color }}
+                  >
+                    <span className="material-symbols-outlined text-4xl">
+                      {item.icon}
+                    </span>
                   </div>
-                  <div className="p-1 bg-slate-100 rounded-xl flex border border-slate-200">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPortal('admin')}
-                      className={`flex-1 py-1.5 px-3 text-center rounded-lg font-bold text-xs transition-all ${
-                        selectedPortal === 'admin'
-                          ? 'bg-[#005963] text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Admin
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPortal('doctor')}
-                      className={`flex-1 py-1.5 px-3 text-center rounded-lg font-bold text-xs transition-all ${
-                        selectedPortal === 'doctor'
-                          ? 'bg-[#005963] text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Doctor
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPortal('patient')}
-                      className={`flex-1 py-1.5 px-3 text-center rounded-lg font-bold text-xs transition-all ${
-                        selectedPortal === 'patient'
-                          ? 'bg-[#ea580c] text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Patient
-                    </button>
-                  </div>
-                  <p className="text-[10px] text-slate-500 mt-1.5">
-                    You will be redirected to the dashboard assigned to your account role.
+
+                  <h2 className="text-xl font-extrabold text-slate-800 mb-2">
+                    {role === 'admin' ? 'Admin Portal' : role === 'doctor' ? 'Doctor Portal' : 'Patient Portal'}
+                  </h2>
+
+                  <p className="text-sm text-slate-500 leading-relaxed mb-6">
+                    {item.subtitle}
                   </p>
+
+                  <div
+                    className="flex items-center justify-between font-bold text-sm"
+                    style={{ color: item.color }}
+                  >
+                    <span>Continue to portal</span>
+                    <span className="material-symbols-outlined group-hover:translate-x-1 transition-transform">
+                      arrow_forward
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <p className="text-center text-xs text-slate-400 mt-9">
+              Select the portal assigned to your registered account.
+            </p>
+          </div>
+        ) : (
+          <div className="w-full max-w-md">
+            <button
+              type="button"
+              onClick={goBack}
+              className="flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-[#005963] mb-5"
+            >
+              <span className="material-symbols-outlined text-lg">
+                arrow_back
+              </span>
+              Back to portal selection
+            </button>
+
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden">
+              <div
+                className="px-8 py-8 text-white"
+                style={{
+                  background: `linear-gradient(135deg, ${currentPortal.color}, #163b46)`
+                }}
+              >
+                <div className="w-14 h-14 rounded-2xl bg-white/15 flex items-center justify-center mb-5">
+                  <span className="material-symbols-outlined text-4xl">
+                    {currentPortal.icon}
+                  </span>
                 </div>
 
-                <form onSubmit={handleLoginSubmit} className="flex flex-col gap-4 text-xs font-body-sm">
-                  {/* Email Field */}
-                  <div className="flex flex-col gap-1">
-                    <label className="font-semibold text-on-surface" htmlFor="login_email">
-                      Email Address
-                    </label>
-                    <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-on-surface-variant">
-                        <span className="material-symbols-outlined text-[18px]">mail</span>
-                      </div>
-                      <input
-                        id="login_email"
-                        type="email"
-                        autoComplete="email"
-                        required
-                        value={loginEmail}
-                        onChange={(e) => setLoginEmail(e.target.value)}
-                        placeholder="Enter your email address..."
-                        className="block w-full pl-9 pr-3 py-2 border border-[#E2E5EA] rounded-md bg-surface-container-lowest text-on-surface focus:outline-none focus:ring-1 focus:ring-primary focus:border-transparent text-xs"
-                      />
-                    </div>
-                  </div>
+                <p className="text-xs font-bold tracking-widest uppercase text-white/70 mb-2">
+                  MediNexa AI Secure Access
+                </p>
 
-                  {/* Password Field */}
-                  <div className="flex flex-col gap-1">
-                    <label className="font-semibold text-on-surface" htmlFor="login_pass">
-                      Password
-                    </label>
-                    <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-on-surface-variant">
-                        <span className="material-symbols-outlined text-[18px]">lock</span>
-                      </div>
-                      <input
-                        id="login_pass"
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete="current-password"
-                        required
-                        value={loginPassword}
-                        onChange={(e) => setLoginPassword(e.target.value)}
-                        placeholder="Enter password..."
-                        className="block w-full pl-9 pr-10 py-2 border border-[#E2E5EA] rounded-md bg-surface-container-lowest text-on-surface focus:outline-none focus:ring-1 focus:ring-primary focus:border-transparent text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-on-surface-variant hover:text-on-surface transition-colors"
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      >
-                        <span className="material-symbols-outlined text-[18px]">
-                          {showPassword ? 'visibility_off' : 'visibility'}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
+                <h1 className="text-2xl font-black mb-2">
+                  {currentPortal.title}
+                </h1>
 
-                  {/* Submit Button */}
-                  <div className="pt-1 flex flex-col items-center gap-3">
+                <p className="text-sm text-white/80">
+                  {currentPortal.subtitle}
+                </p>
+              </div>
+
+              <div className="p-7 sm:p-8">
+                {portal === 'patient' && (
+                  <div className="flex rounded-xl bg-slate-100 p-1 mb-6">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('login');
+                        clearMessages();
+                      }}
+                      className={`flex-1 py-2.5 rounded-lg text-sm font-bold ${
+                        mode === 'login'
+                          ? 'bg-white text-[#005963] shadow-sm'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      Sign In
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('register');
+                        clearMessages();
+                      }}
+                      className={`flex-1 py-2.5 rounded-lg text-sm font-bold ${
+                        mode === 'register'
+                          ? 'bg-white text-[#c2410c] shadow-sm'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      Register
+                    </button>
+                  </div>
+                )}
+
+                {infoMessage && (
+                  <div className="mb-5 p-3 rounded-xl bg-green-50 border border-green-200 text-green-800 text-sm">
+                    {infoMessage}
+                  </div>
+                )}
+
+                {(errorMessage || authError) && (
+                  <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+                    {errorMessage || authError}
+                  </div>
+                )}
+
+                {mode === 'login' ? (
+                  <form onSubmit={handleLogin} className="space-y-5">
+                    <InputField
+                      label="Email Address"
+                      name="portal-email"
+                      type="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={setEmail}
+                      placeholder="Enter your registered email"
+                    />
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="portal-password" className="text-sm font-semibold text-slate-700">
+                        Password
+                      </label>
+
+                      <div className="relative">
+                        <input
+                          id="portal-password"
+                          type={showPassword ? 'text' : 'password'}
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          autoComplete="current-password"
+                          placeholder="Enter your password"
+                          required
+                          className="w-full px-4 py-3 pr-12 rounded-xl border border-slate-200 outline-none focus:border-[#005963] focus:ring-2 focus:ring-[#005963]/10"
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        >
+                          <span className="material-symbols-outlined">
+                            {showPassword ? 'visibility_off' : 'visibility'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full flex justify-center items-center gap-2 py-2.5 px-4 rounded-xl bg-[#005963] hover:bg-[#00474f] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs transition-colors focus:outline-none shadow-xs"
+                      className="w-full py-3.5 rounded-xl text-white font-bold text-sm shadow-md disabled:opacity-60 transition hover:brightness-95"
+                      style={{ backgroundColor: currentPortal.button }}
                     >
-                      {isSubmitting ? 'Signing in...' : 'Sign In to MediNexa AI'}
+                      {isSubmitting ? 'Signing in...' : 'Sign In to Your Portal'}
                     </button>
-                  </div>
-                </form>
-              </>
-            ) : (
-              /* PATIENT SIGN UP FORM */
-              <form onSubmit={handlePatientRegisterSubmit} className="flex flex-col gap-3.5 text-xs font-body-sm">
-                <div className="p-3 bg-orange-50 rounded-xl border border-orange-200 text-[#ea580c] text-[11px] font-semibold flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[18px]">account_circle</span>
-                  <span>MediNexa AI Patient Sign Up — Register for Instant Doctor Care</span>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1" htmlFor="reg_name">
-                    Your Full Name
-                  </label>
-                  <input
-                    id="reg_name"
-                    type="text"
-                    autoComplete="name"
-                    required
-                    placeholder="e.g. Sarah Jenkins"
-                    value={regName}
-                    onChange={(e) => setRegName(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-slate-800 focus:outline-none focus:border-[#005963]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1" htmlFor="reg_email">
-                    Email Address
-                  </label>
-                  <input
-                    id="reg_email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    placeholder="e.g. sarah@example.com"
-                    value={regEmail}
-                    onChange={(e) => setRegEmail(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-slate-800 focus:outline-none focus:border-[#005963]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1" htmlFor="reg_password">
-                    Create Password
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="reg_password"
-                      type={showRegPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      minLength={6}
-                      required
-                      placeholder="Minimum 6 characters..."
-                      value={regPassword}
-                      onChange={(e) => setRegPassword(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 pr-10 py-2 text-slate-800 focus:outline-none focus:border-[#005963]"
+                  </form>
+                ) : (
+                  <form onSubmit={handleRegistration} className="space-y-5">
+                    <InputField
+                      label="Full Name"
+                      name="register-name"
+                      value={fullName}
+                      onChange={setFullName}
+                      placeholder="Enter your full name"
+                      autoComplete="name"
                     />
+
+                    <InputField
+                      label="Email Address"
+                      name="register-email"
+                      type="email"
+                      value={email}
+                      onChange={setEmail}
+                      placeholder="Enter your email address"
+                      autoComplete="email"
+                    />
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="register-password" className="text-sm font-semibold text-slate-700">
+                        Create Password
+                      </label>
+
+                      <input
+                        id="register-password"
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        minLength={6}
+                        required
+                        autoComplete="new-password"
+                        placeholder="Minimum 6 characters"
+                        className="w-full px-4 py-3 rounded-xl border border-slate-200 outline-none focus:border-[#005963]"
+                      />
+                    </div>
+
                     <button
-                      type="button"
-                      onClick={() => setShowRegPassword(!showRegPassword)}
-                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-on-surface-variant hover:text-on-surface transition-colors"
-                      aria-label={showRegPassword ? 'Hide password' : 'Show password'}
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="w-full py-3.5 rounded-xl bg-[#ea580c] text-white font-bold text-sm disabled:opacity-60"
                     >
-                      <span className="material-symbols-outlined text-[18px]">
-                        {showRegPassword ? 'visibility_off' : 'visibility'}
-                      </span>
+                      {isSubmitting ? 'Creating account...' : 'Create Patient Account'}
                     </button>
+                  </form>
+                )}
+
+                <div className="mt-7 pt-5 border-t border-slate-100 text-center">
+                  <p className="text-xs text-slate-500">
+                    {currentPortal.description}
+                  </p>
+                  <div className="flex justify-center items-center gap-1.5 mt-3 text-xs text-slate-400">
+                    <span className="material-symbols-outlined text-sm">
+                      lock
+                    </span>
+                    Protected by secure authentication
                   </div>
                 </div>
-
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#ea580c] hover:bg-[#d94e07] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs transition-colors mt-2 shadow-xs"
-                >
-                  {isSubmitting ? 'Creating Account...' : 'Create MediNexa AI Patient Account'}
-                </button>
-              </form>
-            )}
+              </div>
+            </div>
           </div>
-
-          {/* Secure Footer */}
-          <div className="bg-slate-50 px-8 py-3 border-t border-slate-200 flex items-center justify-center gap-2">
-            <span className="material-symbols-outlined text-[16px] text-slate-500 icon-filled">
-              shield_lock
-            </span>
-            <span className="text-[11px] text-slate-500 font-medium">
-              MediNexa AI • Secured by Supabase Auth
-            </span>
-          </div>
-        </div>
+        )}
       </main>
+
+      <footer className="py-5 px-5 text-center text-xs text-slate-400">
+        © {new Date().getFullYear()} MediNexa AI. Healthcare technology platform.
+      </footer>
     </div>
   );
 }
