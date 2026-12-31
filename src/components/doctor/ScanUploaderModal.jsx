@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { useApp } from '../../context/AppContext';
 import { classifyScanWithTrainedDatasets, TRAINED_DATASETS_INFO } from '../../data/datasetClassifier';
 
 export const SAMPLE_SCANS = [
@@ -62,8 +61,6 @@ export const SAMPLE_SCANS = [
 ];
 
 export default function ScanUploaderModal({ isOpen, onClose, onScanAnalyzed }) {
-  const { setNotifications } = useApp();
-
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploadedImageUrl, setUploadedImageUrl] = useState(null);
   const [selectedSampleId, setSelectedSampleId] = useState('sample-1');
@@ -127,17 +124,6 @@ export default function ScanUploaderModal({ isOpen, onClose, onScanAnalyzed }) {
       }
 
       setAnalyzedResult(resultScan);
-
-      setNotifications(prev => [
-        {
-          id: Date.now(),
-          title: "AI Vision Scan Diagnosis Complete",
-          message: `Diagnosis: '${resultScan.finding}' (${resultScan.confidence}% confidence)`,
-          time: "Just now",
-          type: "success"
-        },
-        ...prev
-      ]);
     }, 1200);
   };
 

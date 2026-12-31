@@ -2,28 +2,21 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 
 export default function Schedules() {
-  const { setNotifications, appointments } = useApp();
+  const { appointments, schedules, addScheduleEvent, updateAppointmentStatus } = useApp();
   const [filterDepartment, setFilterDepartment] = useState('All');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   const [newEvent, setNewEvent] = useState({
     title: '',
     physician: 'Dr. Sarah Jenkins',
     department: 'Cardiology',
-    date: '2023-10-25',
+    date: new Date().toISOString().slice(0, 10),
     time: '09:00 AM',
     type: 'Appointment' // 'Shift' | 'Appointment' | 'Surgery'
   });
 
-  const [schedulesList, setSchedulesList] = useState([
-    { id: 1, title: 'ICU Morning Staff Rounds', physician: 'Dr. Sarah Jenkins', department: 'ICU', date: 'Today', time: '08:00 AM - 10:00 AM', type: 'Shift', location: 'Unit ICU Room 101-108', status: 'In Progress' },
-    { id: 2, title: 'Post-Op Coronary Angioplasty', physician: 'Dr. E. Vance', department: 'Cardiology', date: 'Today', time: '10:30 AM - 12:00 PM', type: 'Surgery', location: 'OR Suite 3', status: 'Scheduled' },
-    { id: 3, title: 'Pulmonary Function CT Review', physician: 'Dr. S. Chen', department: 'Pulmonology', date: 'Today', time: '01:30 PM - 03:00 PM', type: 'Appointment', location: 'Radiology Bay 2', status: 'Scheduled' },
-    { id: 4, title: 'Night On-Call Duty Shift', physician: 'Dr. Robert Miller', department: 'Emergency', date: 'Today', time: '07:00 PM - 07:00 AM', type: 'Shift', location: 'ED Ward B', status: 'Upcoming' },
-    { id: 5, title: 'Outpatient Cardiac Follow-up', physician: 'Dr. Sarah Jenkins', department: 'Cardiology', date: 'Tomorrow', time: '09:00 AM - 11:30 AM', type: 'Appointment', location: 'Clinic Suite 204', status: 'Scheduled' }
-  ]);
-
-  // Combine staff schedule list with patient-booked appointments & scanner reservations
+  // Combine Supabase staff schedules with patient-booked appointments & scanner reservations
   const patientApptEvents = appointments.map(apt => ({
     id: apt.id,
     title: `${apt.patientName} — ${apt.type}`,
@@ -37,42 +30,42 @@ export default function Schedules() {
     symptoms: apt.symptoms
   }));
 
-  const allCombinedEvents = [...patientApptEvents, ...schedulesList];
+  const allCombinedEvents = [...patientApptEvents, ...schedules];
 
   const filteredSchedules = filterDepartment === 'All'
     ? allCombinedEvents
     : allCombinedEvents.filter(s => s.department.toLowerCase().includes(filterDepartment.toLowerCase()));
 
-  const handleAddSchedule = (e) => {
+  const handleAddSchedule = async (e) => {
     e.preventDefault();
     if (!newEvent.title.trim()) return;
 
-    const created = {
-      id: Date.now(),
-      title: newEvent.title,
-      physician: newEvent.physician,
-      department: newEvent.department,
-      date: newEvent.date,
-      time: newEvent.time,
-      type: newEvent.type,
-      location: `${newEvent.department} Suite`,
-      status: 'Scheduled'
-    };
+    setIsSaving(true);
+    try {
+      await addScheduleEvent({
+        title: newEvent.title.trim(),
+        physician: newEvent.physician,
+        department: newEvent.department,
+        date: newEvent.date,
+        time: newEvent.time,
+        type: newEvent.type,
+        location: `${newEvent.department} Suite`
+      });
 
-    setSchedulesList([created, ...schedulesList]);
-    setNotifications(prev => [
-      {
-        id: Date.now(),
-        title: "Schedule Updated",
-        message: `'${newEvent.title}' scheduled for ${newEvent.date} at ${newEvent.time}`,
-        time: "Just now",
-        type: "success"
-      },
-      ...prev
-    ]);
-
-    setIsModalOpen(false);
-    setNewEvent({ title: '', physician: 'Dr. Sarah Jenkins', department: 'Cardiology', date: '2023-10-25', time: '09:00 AM', type: 'Appointment' });
+      setIsModalOpen(false);
+      setNewEvent({
+        title: '',
+        physician: 'Dr. Sarah Jenkins',
+        department: 'Cardiology',
+        date: new Date().toISOString().slice(0, 10),
+        time: '09:00 AM',
+        type: 'Appointment'
+      });
+    } catch (err) {
+      alert(`Failed to save schedule: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -218,16 +211,35 @@ export default function Schedules() {
                     </span>
                   </td>
                   <td className="p-3.5">
-                    <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                      item.status === 'In Progress'
-                        ? 'bg-green-500/15 text-green-700'
-                        : item.status === 'Confirmed'
-                        ? 'bg-primary-container/15 text-primary-container'
-                        : 'bg-surface-container text-on-surface-variant'
-                    }`}>
-                      {item.status === 'In Progress' && <span className="w-1.5 h-1.5 rounded-full bg-green-600 animate-ping"></span>}
-                      {item.status}
-                    </span>
+                    {item.type === 'Patient Scanner' ? (
+                      <select
+                        value={item.status}
+                        onChange={async (e) => {
+                          try {
+                            await updateAppointmentStatus(item.id, e.target.value);
+                          } catch (err) {
+                            alert(`Failed to update appointment status: ${err?.message || 'Unknown error'}`);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-primary-container/15 text-primary-container border border-primary-container/30 focus:outline-none"
+                      >
+                        <option value="Pending">Pending</option>
+                        <option value="Confirmed">Confirmed</option>
+                        <option value="Completed">Completed</option>
+                        <option value="Cancelled">Cancelled</option>
+                      </select>
+                    ) : (
+                      <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                        item.status === 'In Progress'
+                          ? 'bg-green-500/15 text-green-700'
+                          : item.status === 'Confirmed'
+                          ? 'bg-primary-container/15 text-primary-container'
+                          : 'bg-surface-container text-on-surface-variant'
+                      }`}>
+                        {item.status === 'In Progress' && <span className="w-1.5 h-1.5 rounded-full bg-green-600 animate-ping"></span>}
+                        {item.status}
+                      </span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -282,7 +294,7 @@ export default function Schedules() {
                   <label className="block font-bold text-on-surface mb-1">Event Type</label>
                   <select
                     value={newEvent.type}
-                    onChange={(e) => setNewEvent({ ...newEvent, type: e.type })}
+                    onChange={(e) => setNewEvent({ ...newEvent, type: e.target.value })}
                     className="w-full rounded-md border border-outline-variant/60 bg-surface px-3 py-2 text-xs focus:outline-none"
                   >
                     <option value="Appointment">Appointment</option>
@@ -326,9 +338,10 @@ export default function Schedules() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-primary-container hover:bg-primary text-on-primary rounded-md font-bold transition-colors shadow-xs"
+                  disabled={isSaving}
+                  className="px-4 py-2 bg-primary-container hover:bg-primary disabled:opacity-60 text-on-primary rounded-md font-bold transition-colors shadow-xs"
                 >
-                  Save Schedule
+                  {isSaving ? 'Saving...' : 'Save Schedule'}
                 </button>
               </div>
             </form>

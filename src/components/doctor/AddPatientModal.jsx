@@ -3,15 +3,16 @@ import { useApp } from '../../context/AppContext';
 import { getDiagnosisPrescription } from '../../data/datasetClassifier';
 
 export default function AddPatientModal({ isOpen, onClose }) {
-  const { setPatients, setNotifications, setSelectedPatientId, setActiveDoctorTab } = useApp();
+  const { admitPatient, setActiveDoctorTab, currentRole, loggedInUser } = useApp();
 
   const [name, setName] = useState('');
   const [age, setAge] = useState('42');
   const [gender, setGender] = useState('Male');
   const [dob, setDob] = useState('1981-08-15');
   const [bloodType, setBloodType] = useState('O- Negative');
-  const [ward, setWard] = useState('General Ward');
-  const [bed, setBed] = useState('104-B');
+  const [ward] = useState('General Ward');
+  const [bed] = useState('104-B');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Vitals
   const [bp, setBp] = useState('124/82');
@@ -23,7 +24,7 @@ export default function AddPatientModal({ isOpen, onClose }) {
   const [symptoms, setSymptoms] = useState('');
   const [scanFile, setScanFile] = useState(null);
   const [scanDataUrl, setScanDataUrl] = useState(null);
-  const [allergies, setAllergies] = useState('None Known');
+  const [allergies] = useState('None Known');
 
   if (!isOpen) return null;
 
@@ -39,7 +40,7 @@ export default function AddPatientModal({ isOpen, onClose }) {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!name.trim()) return;
@@ -175,60 +176,54 @@ export default function AddPatientModal({ isOpen, onClose }) {
       ? `Uploaded scanner image file '${scanFile ? scanFile.name : 'Patient Scan Image'}'. Rendered in clinical viewport.`
       : `Clinical intake for ${name}. Physical exam & vitals recorded upon admission (No external scanner file uploaded).`;
 
-    const newId = `p${Date.now()}`;
-    const newPatient = {
-      id: newId,
-      name: name,
-      mrn: `${Math.floor(100 + Math.random() * 899)}-${Math.floor(10 + Math.random() * 89)}-${Math.floor(1000 + Math.random() * 8999)}`,
-      dob: dob,
-      age: parseInt(age) || 42,
-      gender: gender,
-      bloodType: bloodType,
-      ward: ward,
-      bed: bed,
-      status: parseInt(spo2) < 92 ? 'Critical' : 'Stable',
-      doctor: 'Dr. S. Chen',
-      vitals: { bp, hr: `${hr} bpm`, temp: `${temp} °F`, spo2: parseInt(spo2) || 98 },
-      allergies: allergies ? allergies.split(',').map(a => a.trim()) : [],
-      risks: ['Clinical Monitoring'],
-      problems: [
-        { code: computedCode, name: computedDiagnosis, onset: 'Today (AI Diagnosed)' }
-      ],
-      // Attach diagnosis-matched prescription directly!
-      medications: matchedPrescription,
+    const generatedMrn = `${Math.floor(100 + Math.random() * 899)}-${Math.floor(10 + Math.random() * 89)}-${Math.floor(1000 + Math.random() * 8999)}`;
 
-      // Attach Custom Scan & AI Diagnosis directly to patient object!
-      scanInfo: {
-        id: `scan-${newId}`,
-        name: scanFile ? scanFile.name : 'Clinical Symptom Evaluation',
-        type: scanType,
-        imageUrl: scanDataUrl, // NULL if no scan file was uploaded!
-        finding: computedDiagnosis,
-        confidence: confidence,
-        icdCode: computedCode,
-        scanDescription: scanDesc,
-        diagnosisDescription: diagDesc,
-        features: features,
-        nextSteps: nextSteps
+    setIsSubmitting(true);
+    try {
+      await admitPatient({
+        name: name.trim(),
+        mrn: generatedMrn,
+        dob,
+        age: parseInt(age, 10) || 42,
+        gender,
+        bloodType,
+        ward,
+        bedId: bed,
+        doctor: currentRole === 'doctor' ? loggedInUser?.name || 'Dr. S. Chen' : 'Dr. S. Chen',
+        status: parseInt(spo2, 10) < 92 ? 'Critical' : 'Stable',
+        vitals: { bp, hr: `${hr} bpm`, temp: `${temp} °F`, spo2: parseInt(spo2, 10) || 98 },
+        allergies: allergies ? allergies.split(',').map(a => a.trim()) : [],
+        risks: ['Clinical Monitoring'],
+        problem: { code: computedCode, name: computedDiagnosis, onset: 'Today (AI Diagnosed)' },
+        medications: matchedPrescription,
+        scanInfo: {
+          name: scanFile ? scanFile.name : 'Clinical Symptom Evaluation',
+          type: scanType,
+          imageUrl: scanDataUrl,
+          finding: computedDiagnosis,
+          confidence,
+          icdCode: computedCode,
+          scanDescription: scanDesc,
+          diagnosisDescription: diagDesc,
+          features,
+          nextSteps
+        }
+      });
+
+      if (currentRole === 'doctor') {
+        setActiveDoctorTab('patientDetail');
       }
-    };
 
-    setPatients(prev => [newPatient, ...prev]);
-    setSelectedPatientId(newId);
-    setActiveDoctorTab('patientDetail');
-
-    setNotifications(prev => [
-      {
-        id: Date.now(),
-        title: "New Patient Admitted & Rx Prescribed",
-        message: `${name} admitted. Diagnosis: '${computedDiagnosis}'. Prescribed ${matchedPrescription.length} medications.`,
-        time: "Just now",
-        type: "success"
-      },
-      ...prev
-    ]);
-
-    onClose();
+      setName('');
+      setSymptoms('');
+      setScanFile(null);
+      setScanDataUrl(null);
+      onClose();
+    } catch (err) {
+      alert(`Failed to admit patient: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -425,10 +420,11 @@ export default function AddPatientModal({ isOpen, onClose }) {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 bg-primary-container hover:bg-primary text-on-primary font-bold text-xs rounded-md transition-colors shadow-xs flex items-center gap-2"
+              disabled={isSubmitting}
+              className="px-5 py-2 bg-primary-container hover:bg-primary disabled:opacity-60 text-on-primary font-bold text-xs rounded-md transition-colors shadow-xs flex items-center gap-2"
             >
               <span className="material-symbols-outlined text-[18px]">auto_awesome</span>
-              Admit Patient & Auto-Generate Rx
+              {isSubmitting ? 'Saving Patient...' : 'Admit Patient & Auto-Generate Rx'}
             </button>
           </div>
         </form>

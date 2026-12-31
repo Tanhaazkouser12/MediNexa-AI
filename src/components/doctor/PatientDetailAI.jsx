@@ -8,14 +8,18 @@ export default function PatientDetailAI() {
   const {
     selectedPatient,
     confirmAiDiagnosis,
+    saveAiScanResult,
+    clinicalNotes,
     setIsNewNoteModalOpen,
-    appointments
+    appointments,
+    updateAppointmentStatus
   } = useApp();
 
   const [activeSubTab, setActiveSubTab] = useState('ai');
   const [confirmedStatus, setConfirmedStatus] = useState(false);
   const [justAnalyzedNotice, setJustAnalyzedNotice] = useState(false);
   const [isUploaderOpen, setIsUploaderOpen] = useState(false);
+  const [isConfirming, setIsConfirming] = useState(false);
 
   // Active scan state initialized to patient's own scan or sample default
   const [activeScan, setActiveScan] = useState(() => {
@@ -29,7 +33,15 @@ export default function PatientDetailAI() {
     } else {
       setActiveScan(SAMPLE_SCANS[0]);
     }
-  }, [selectedPatient?.id, selectedPatient?.scanInfo]);
+  }, [selectedPatient]);
+
+  if (!selectedPatient) {
+    return (
+      <div className="p-8 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-center text-sm text-on-surface-variant">
+        No patient selected. Admit a patient or choose one from the Patient Roster to review charts and AI diagnostics.
+      </div>
+    );
+  }
 
   // Find any patient appointments
   const patientAppointments = appointments.filter(apt =>
@@ -37,20 +49,37 @@ export default function PatientDetailAI() {
     apt.patientId === selectedPatient.id
   );
 
-  const handleConfirm = () => {
-    confirmAiDiagnosis(
-      selectedPatient.id,
-      activeScan.finding,
-      activeScan.icdCode || "J18.9"
-    );
-    setConfirmedStatus(true);
-    setTimeout(() => setConfirmedStatus(false), 4000);
+  // Clinical notes belonging to the selected patient
+  const patientNotes = clinicalNotes.filter(n => n.patientId === selectedPatient.id);
+
+  const handleConfirm = async () => {
+    setIsConfirming(true);
+    try {
+      await confirmAiDiagnosis(
+        selectedPatient.id,
+        activeScan.finding,
+        activeScan.icdCode || 'J18.9',
+        activeScan.id || null
+      );
+      setConfirmedStatus(true);
+      setTimeout(() => setConfirmedStatus(false), 4000);
+    } catch (err) {
+      alert(`Failed to confirm diagnosis: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setIsConfirming(false);
+    }
   };
 
-  const handleScanAnalyzed = (newScan) => {
+  const handleScanAnalyzed = async (newScan) => {
     setActiveScan(newScan);
-    setJustAnalyzedNotice(true);
-    setTimeout(() => setJustAnalyzedNotice(false), 5000);
+    try {
+      const saved = await saveAiScanResult(selectedPatient.id, newScan);
+      if (saved) setActiveScan(saved);
+      setJustAnalyzedNotice(true);
+      setTimeout(() => setJustAnalyzedNotice(false), 5000);
+    } catch (err) {
+      alert(`Scan analyzed locally, but failed to save to Supabase: ${err?.message || 'Unknown error'}`);
+    }
   };
 
   const handlePrintSummary = () => {
@@ -134,6 +163,25 @@ export default function PatientDetailAI() {
                   <div><strong>Date & Time:</strong> {apt.date} at {apt.time}</div>
                   <div className="bg-surface p-2 rounded border border-outline-variant/40 italic">
                     "{apt.symptoms}"
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-[10px] font-bold uppercase text-on-surface-variant">Status:</span>
+                    <select
+                      value={apt.status}
+                      onChange={async (e) => {
+                        try {
+                          await updateAppointmentStatus(apt.id, e.target.value);
+                        } catch (err) {
+                          alert(`Failed to update status: ${err?.message || 'Unknown error'}`);
+                        }
+                      }}
+                      className="text-[10px] font-bold bg-surface border border-outline-variant/60 rounded px-1.5 py-0.5 text-on-surface focus:outline-none"
+                    >
+                      <option value="Pending">Pending</option>
+                      <option value="Confirmed">Confirmed</option>
+                      <option value="Completed">Completed</option>
+                      <option value="Cancelled">Cancelled</option>
+                    </select>
                   </div>
                 </div>
               ))}
@@ -426,12 +474,53 @@ export default function PatientDetailAI() {
                   </button>
                   <button
                     onClick={handleConfirm}
-                    className="px-5 py-2 bg-primary text-on-primary font-semibold text-xs rounded-lg hover:bg-primary-container transition-colors flex items-center gap-1.5 shadow-xs"
+                    disabled={isConfirming}
+                    className="px-5 py-2 bg-primary text-on-primary font-semibold text-xs rounded-lg hover:bg-primary-container disabled:opacity-60 transition-colors flex items-center gap-1.5 shadow-xs"
                   >
                     <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                    Confirm as Diagnosis
+                    {isConfirming ? 'Saving...' : 'Confirm as Diagnosis'}
                   </button>
                 </div>
+              </div>
+            </div>
+
+            {/* Saved Clinical Notes Section (from Supabase clinical_notes) */}
+            <div className="bg-surface-container-lowest border border-outline-variant/60 rounded-xl shadow-xs overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-outline-variant/40 bg-surface flex justify-between items-center">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-primary text-[20px]">clinical_notes</span>
+                  <h3 className="font-title-sm text-sm font-bold text-on-surface">
+                    Clinical Notes ({patientNotes.length})
+                  </h3>
+                </div>
+                <button
+                  onClick={() => setIsNewNoteModalOpen(true)}
+                  className="text-xs font-bold text-primary hover:underline flex items-center gap-1"
+                >
+                  <span className="material-symbols-outlined text-[16px]">add</span>
+                  Add Note
+                </button>
+              </div>
+              <div className="divide-y divide-outline-variant/30">
+                {patientNotes.length === 0 ? (
+                  <div className="p-5 text-xs text-on-surface-variant text-center">
+                    No clinical notes saved for {selectedPatient.name} yet. Click "New Note" to add one.
+                  </div>
+                ) : (
+                  patientNotes.map((note) => (
+                    <div key={note.id} className="p-4 text-xs space-y-1">
+                      <div className="flex justify-between items-center">
+                        <span className="font-bold text-on-surface">{note.authorName}</span>
+                        <span className="text-[10px] text-on-surface-variant font-data-tabular">
+                          {new Date(note.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+                      <p className="text-on-surface-variant whitespace-pre-wrap leading-relaxed">
+                        {note.noteText}
+                      </p>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>

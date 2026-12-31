@@ -2,76 +2,34 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 
 export default function ClinicalReports() {
-  const { setNotifications } = useApp();
+  const { clinicalReports, patients, beds, invoices, addNotification } = useApp();
   const [selectedPeriod, setSelectedPeriod] = useState('October 2023');
   const [selectedCategory, setSelectedCategory] = useState('All');
 
-  const reportMetrics = [
-    { title: 'Monthly Admissions', value: '1,420 Patients', change: '+8.4%', trend: 'up' },
-    { title: 'Avg. Length of Stay (ALOS)', value: '4.2 Days', change: '-0.5 days', trend: 'good' },
-    { title: 'ICU Bed Turnaround Time', value: '42 mins', change: '12% faster', trend: 'good' },
-    { title: 'AI Diagnostic Accuracy', value: '98.2%', change: '+1.8%', trend: 'up' },
-    { title: 'Total Revenue Collected', value: '$1,245,890', change: '+14.2%', trend: 'up' }
-  ];
+  const occupiedBeds = beds.filter(b => b.status !== 'Vacant').length;
+  const occupancyPct = beds.length > 0 ? Math.round((occupiedBeds / beds.length) * 100) : 0;
+  const collectedRevenue = invoices
+    .filter(inv => inv.status === 'Paid')
+    .reduce((sum, inv) => sum + inv.amount, 0);
 
-  const reportDocs = [
-    {
-      id: 'REP-2023-101',
-      title: 'Pulmonary Diagnostic & CT Imaging Accuracy Report',
-      department: 'Radiology / Pulmonology',
-      author: 'Dr. S. Chen',
-      date: 'Oct 20, 2023',
-      metricsSummary: '94% Pneumonia ROI model match, 0.2% false positive rate',
-      status: 'Approved',
-      type: 'Diagnostic'
-    },
-    {
-      id: 'REP-2023-102',
-      title: 'ICU Bed Occupancy & Discharge Throughput Audit',
-      department: 'ICU Operations',
-      author: 'Dr. Sarah Jenkins',
-      date: 'Oct 18, 2023',
-      metricsSummary: 'Occupancy peak 92%, turn time reduced from 55m to 42m',
-      status: 'Approved',
-      type: 'Operational'
-    },
-    {
-      id: 'REP-2023-103',
-      title: 'Antibiotic Stewardship & Penicillin Cross-Reactivity Report',
-      department: 'Pharmacy',
-      author: 'Clinical Pharmacy Board',
-      date: 'Oct 15, 2023',
-      metricsSummary: '100% allergy conflict flag rate across 1,200 prescriptions',
-      status: 'Verified',
-      type: 'Quality'
-    },
-    {
-      id: 'REP-2023-104',
-      title: 'Hospital Revenue & Insurance Claims Settlement Summary',
-      department: 'Finance & Billing',
-      author: 'Chief Administrative Officer',
-      date: 'Oct 12, 2023',
-      metricsSummary: '$1.24M processed, 91.2% claim approval rate',
-      status: 'Finalized',
-      type: 'Financial'
-    }
+  const reportMetrics = [
+    { title: 'Active Admitted Patients', value: `${patients.length} Patients`, change: `${patients.filter(p => p.status === 'Critical').length} critical`, trend: 'up' },
+    { title: 'Bed Occupancy', value: `${occupiedBeds} / ${beds.length}`, change: `${occupancyPct}% occupied`, trend: 'good' },
+    { title: 'Invoices Tracked', value: `${invoices.length} Bills`, change: `${invoices.filter(i => i.status === 'Pending').length} pending`, trend: 'good' },
+    { title: 'Reports Published', value: `${clinicalReports.length} Reports`, change: 'Live from Supabase', trend: 'up' },
+    { title: 'Total Revenue Collected', value: `₹${collectedRevenue.toLocaleString('en-IN')}`, change: 'Paid invoices', trend: 'up' }
   ];
 
   const filteredReports = selectedCategory === 'All'
-    ? reportDocs
-    : reportDocs.filter(r => r.type === selectedCategory);
+    ? clinicalReports
+    : clinicalReports.filter(r => r.type === selectedCategory);
 
-  const handleExportReport = (reportTitle, format) => {
-    setNotifications(prev => [
-      {
-        id: Date.now(),
-        title: "Report Exported",
-        message: `'${reportTitle}' exported as ${format.toUpperCase()}`,
-        time: "Just now",
-        type: "success"
-      },
-      ...prev
-    ]);
+  const handleExportReport = async (reportTitle, format) => {
+    await addNotification({
+      title: 'Report Exported',
+      message: `'${reportTitle}' exported as ${format.toUpperCase()}`,
+      type: 'success'
+    });
     alert(`Downloading ${reportTitle} (${format.toUpperCase()})...`);
   };
 

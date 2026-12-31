@@ -4,8 +4,20 @@ import { useApp } from '../../context/AppContext';
 export default function BedAssignModal() {
   const { isBedModalOpen, selectedBed, closeAssignModal, assignBedToPatient, patients } = useApp();
   const [patientSearch, setPatientSearch] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
   if (!isBedModalOpen || !selectedBed) return null;
+
+  const handleAssign = async (patientName, mrn, status) => {
+    setIsSaving(true);
+    try {
+      await assignBedToPatient(selectedBed.id, patientName, mrn, status);
+    } catch (err) {
+      alert(`Failed to update bed assignment: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const filteredUnassigned = patients.filter(p => 
     p.name.toLowerCase().includes(patientSearch.toLowerCase()) || 
@@ -55,10 +67,11 @@ export default function BedAssignModal() {
 
               <div className="mt-4 pt-3 border-t border-outline-variant/40 flex gap-2">
                 <button
-                  onClick={() => assignBedToPatient(selectedBed.id, null, null)}
-                  className="flex-1 py-2 px-3 border border-error/40 text-error rounded-lg font-semibold text-xs hover:bg-error/10 transition-colors"
+                  disabled={isSaving}
+                  onClick={() => handleAssign(null, null)}
+                  className="flex-1 py-2 px-3 border border-error/40 text-error rounded-lg font-semibold text-xs hover:bg-error/10 disabled:opacity-60 transition-colors"
                 >
-                  Discharge / Vacant Bed
+                  {isSaving ? 'Updating...' : 'Discharge / Vacant Bed'}
                 </button>
               </div>
             </div>
@@ -97,7 +110,7 @@ export default function BedAssignModal() {
               {filteredUnassigned.map((p) => (
                 <div
                   key={p.id}
-                  onClick={() => assignBedToPatient(selectedBed.id, p.name, p.mrn, p.status)}
+                  onClick={() => !isSaving && handleAssign(p.name, p.mrn, p.status)}
                   className="border border-outline-variant/60 rounded-xl p-3 hover:bg-primary-container/10 hover:border-primary-container/40 cursor-pointer flex justify-between items-center transition-colors group"
                 >
                   <div>

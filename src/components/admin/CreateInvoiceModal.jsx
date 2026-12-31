@@ -2,10 +2,13 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 
 export default function CreateInvoiceModal({ isOpen, onClose }) {
-  const { patients, setInvoices, setNotifications } = useApp();
+  const { patients, createInvoice } = useApp();
 
-  const [selectedPatientId, setSelectedPatientId] = useState(patients[0]?.id || 'p1');
-  const [dueDate, setDueDate] = useState('2023-11-15');
+  const [selectedPatientId, setSelectedPatientId] = useState(patients[0]?.id || '');
+  const [dueDate, setDueDate] = useState(
+    new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10)
+  );
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [items, setItems] = useState([
     { description: 'Emergency Room Intake & Triage', cptCode: '99283', qty: 1, price: 8500.00 },
     { description: 'CT Scan - Thorax w/ Contrast', cptCode: '71260', qty: 1, price: 4500.00 }
@@ -13,7 +16,7 @@ export default function CreateInvoiceModal({ isOpen, onClose }) {
 
   if (!isOpen) return null;
 
-  const patient = patients.find(p => p.id === selectedPatientId) || patients[0];
+  const patient = patients.find(p => p.id === selectedPatientId) || patients[0] || null;
 
   const handleAddItem = () => {
     setItems([...items, { description: 'Laboratory Diagnostic Blood Test', cptCode: '80053', qty: 1, price: 1500.00 }]);
@@ -37,37 +40,31 @@ export default function CreateInvoiceModal({ isOpen, onClose }) {
 
   const subtotal = items.reduce((acc, item) => acc + (item.qty * item.price), 0);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!patient) {
+      alert('Please select a patient before issuing an invoice.');
+      return;
+    }
 
-    const newInvoice = {
-      id: `INV-2023-${Math.floor(1000 + Math.random() * 9000)}`,
-      patientName: patient.name,
-      mrn: patient.mrn,
-      date: new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
-      dueDate: dueDate,
-      status: 'Pending',
-      amount: subtotal,
-      items: items.map(item => ({
-        ...item,
-        total: item.qty * item.price
-      }))
-    };
-
-    setInvoices(prev => [newInvoice, ...prev]);
-
-    setNotifications(prev => [
-      {
-        id: Date.now(),
-        title: "New Invoice Generated",
-        message: `Invoice ${newInvoice.id} generated for ${patient.name} (₹${subtotal.toLocaleString('en-IN')})`,
-        time: "Just now",
-        type: "success"
-      },
-      ...prev
-    ]);
-
-    onClose();
+    setIsSubmitting(true);
+    try {
+      await createInvoice({
+        patient,
+        dueDate,
+        lineItems: items.map(item => ({
+          code: item.cptCode,
+          description: item.description,
+          qty: Number(item.qty) || 1,
+          unitPrice: Number(item.price) || 0
+        }))
+      });
+      onClose();
+    } catch (err) {
+      alert(`Failed to create invoice: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -205,10 +202,11 @@ export default function CreateInvoiceModal({ isOpen, onClose }) {
             </button>
             <button
               type="submit"
-              className="px-4 py-2 bg-primary-container hover:bg-primary text-on-primary font-bold rounded-md transition-colors shadow-xs flex items-center gap-2"
+              disabled={isSubmitting || !patient}
+              className="px-4 py-2 bg-primary-container hover:bg-primary disabled:opacity-60 text-on-primary font-bold rounded-md transition-colors shadow-xs flex items-center gap-2"
             >
               <span className="material-symbols-outlined text-[18px]">check_circle</span>
-              Issue Invoice (₹)
+              {isSubmitting ? 'Issuing...' : 'Issue Invoice (₹)'}
             </button>
           </div>
         </form>

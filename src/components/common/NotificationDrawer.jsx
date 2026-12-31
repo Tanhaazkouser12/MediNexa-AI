@@ -2,9 +2,11 @@ import React from 'react';
 import { useApp } from '../../context/AppContext';
 
 export default function NotificationDrawer({ isOpen, onClose }) {
-  const { notifications } = useApp();
+  const { notifications, markNotificationRead } = useApp();
 
   if (!isOpen) return null;
+
+  const unreadCount = notifications.filter(n => !n.isRead).length;
 
   return (
     <div className="absolute right-4 top-16 w-80 sm:w-96 bg-surface-container-lowest border border-outline-variant rounded-xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
@@ -13,7 +15,7 @@ export default function NotificationDrawer({ isOpen, onClose }) {
           <span className="material-symbols-outlined text-primary text-[20px]">notifications</span>
           <h3 className="font-title-sm text-sm font-bold text-on-surface">Notifications</h3>
           <span className="bg-primary-container text-on-primary text-[10px] font-bold px-2 py-0.5 rounded-full">
-            {notifications.length}
+            {unreadCount}
           </span>
         </div>
         <button onClick={onClose} className="text-on-surface-variant hover:text-on-surface p-1 rounded-full hover:bg-surface-container">
@@ -21,8 +23,16 @@ export default function NotificationDrawer({ isOpen, onClose }) {
         </button>
       </div>
       <div className="max-h-80 overflow-y-auto divide-y divide-outline-variant/30">
-        {notifications.map(item => (
-          <div key={item.id} className="p-3.5 hover:bg-primary-container/5 transition-colors flex gap-3 items-start">
+        {notifications.length === 0 ? (
+          <div className="p-6 text-center text-xs text-on-surface-variant">No notifications yet.</div>
+        ) : notifications.map(item => (
+          <div
+            key={item.id}
+            onClick={() => !item.isRead && markNotificationRead(item.id)}
+            className={`p-3.5 hover:bg-primary-container/5 transition-colors flex gap-3 items-start cursor-pointer ${
+              item.isRead ? 'opacity-70' : ''
+            }`}
+          >
             <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
               item.type === 'alert' ? 'bg-error/15 text-error' :
               item.type === 'success' ? 'bg-primary-container/15 text-primary-container' :

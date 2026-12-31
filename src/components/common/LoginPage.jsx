@@ -1,125 +1,99 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 
-export const INITIAL_CREDENTIALS = {
-  admin: {
-    email: 'admin@medcore.org',
-    password: 'admin123',
-    role: 'admin',
-    name: 'Dr. Sarah Jenkins',
-    title: 'Chief of Staff (Admin)'
-  },
-  doctor: {
-    email: 'doctor@medcore.org',
-    password: 'doctor123',
-    role: 'doctor',
-    name: 'Dr. S. Chen',
-    title: 'Pulmonologist (Doctor)'
-  },
-  patient: {
-    email: 'patient@medcore.org',
-    password: 'patient123',
-    role: 'patient',
-    name: 'Sarah Jenkins',
-    title: 'Patient Care Portal'
-  }
-};
-
-export default function LoginPage({ onLoginSuccess }) {
-  const { handleLoginUserSuccess } = useApp();
+export default function LoginPage() {
+  const { signIn, signUpPatient, authError, setAuthError } = useApp();
 
   const [mode, setMode] = useState('login'); // 'login' | 'user_register'
-  const [userAccounts, setUserAccounts] = useState(() => {
-    const saved = localStorage.getItem('medcore_patient_accounts');
-    return saved ? JSON.parse(saved) : INITIAL_CREDENTIALS;
-  });
+  const [selectedPortal, setSelectedPortal] = useState('admin'); // Visual guide only; actual role comes from DB profile
 
   // Login state
-  const [selectedRole, setSelectedRole] = useState('admin');
-  const [loginIdentifier, setLoginIdentifier] = useState(INITIAL_CREDENTIALS.admin.email);
-  const [loginPassword, setLoginPassword] = useState(INITIAL_CREDENTIALS.admin.password);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Patient User Register state
   const [regName, setRegName] = useState('');
-  const [regIdentifier, setRegIdentifier] = useState('');
+  const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
-  const [regSuccessMessage, setRegSuccessMessage] = useState('');
+  const [showRegPassword, setShowRegPassword] = useState(false);
 
-  const handleRoleSelect = (roleKey) => {
-    setSelectedRole(roleKey);
-    const existing = userAccounts[roleKey] || INITIAL_CREDENTIALS[roleKey];
-    if (existing) {
-      setLoginIdentifier(existing.email);
-      setLoginPassword(existing.password);
-    }
+  const displayedError = errorMessage || authError;
+
+  const handleModeSwitch = (nextMode) => {
+    setMode(nextMode);
     setErrorMessage('');
+    setInfoMessage('');
+    setAuthError('');
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
+    setInfoMessage('');
+    setAuthError('');
 
-    const inputClean = loginIdentifier.trim().toLowerCase();
+    if (!loginEmail.trim() || !loginPassword) {
+      setErrorMessage('Please enter both your email address and password.');
+      return;
+    }
 
-    // Check pre-provisioned or registered user accounts
-    const foundAcc = Object.values(userAccounts).find(
-      acc => (acc.email.toLowerCase() === inputClean || (acc.username && acc.username.toLowerCase() === inputClean)) &&
-             acc.password === loginPassword
-    );
-
-    if (foundAcc) {
-      handleLoginUserSuccess(foundAcc);
-      onLoginSuccess(foundAcc);
-    } else {
-      // Flexible login with custom typed name/username
-      if (loginIdentifier.trim() && loginPassword.trim()) {
-        const flexibleAcc = {
-          email: loginIdentifier.trim(),
-          password: loginPassword,
-          role: selectedRole,
-          name: loginIdentifier.includes('@') ? loginIdentifier.split('@')[0] : loginIdentifier,
-          title: `${selectedRole.toUpperCase()} User`
-        };
-        handleLoginUserSuccess(flexibleAcc);
-        onLoginSuccess(flexibleAcc);
-      } else {
-        setErrorMessage('Invalid username or password.');
-      }
+    setIsSubmitting(true);
+    try {
+      await signIn(loginEmail, loginPassword);
+      // App.jsx automatically redirects based on profile.role from Supabase
+    } catch (err) {
+      setErrorMessage(err?.message || 'Sign in failed. Please check your credentials.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handlePatientRegisterSubmit = (e) => {
+  const handlePatientRegisterSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
+    setInfoMessage('');
+    setAuthError('');
 
-    if (!regName.trim() || !regIdentifier.trim() || !regPassword.trim()) {
+    if (!regName.trim() || !regEmail.trim() || !regPassword) {
       setErrorMessage('Please fill in all registration fields.');
       return;
     }
 
-    const newPatientAccount = {
-      email: regIdentifier.trim(),
-      username: regIdentifier.trim(),
-      password: regPassword,
-      role: 'patient',
-      name: regName.trim(),
-      title: 'Patient Care Portal'
-    };
+    if (regPassword.length < 6) {
+      setErrorMessage('Password must be at least 6 characters long.');
+      return;
+    }
 
-    const updated = {
-      ...userAccounts,
-      patient: newPatientAccount,
-      [regIdentifier.toLowerCase()]: newPatientAccount
-    };
+    setIsSubmitting(true);
+    try {
+      const result = await signUpPatient({
+        fullName: regName,
+        email: regEmail,
+        password: regPassword
+      });
 
-    setUserAccounts(updated);
-    localStorage.setItem('medcore_patient_accounts', JSON.stringify(updated));
-
-    setRegSuccessMessage(`Welcome, ${regName}! Your patient portal account has been created.`);
-    handleLoginUserSuccess(newPatientAccount);
-    onLoginSuccess(newPatientAccount);
+      if (result.requiresConfirmation) {
+        setInfoMessage(
+          `Account created for ${regName.trim()}! Please check ${regEmail.trim()} to confirm your email before signing in.`
+        );
+        setMode('login');
+        setSelectedPortal('patient');
+        setLoginEmail(regEmail.trim());
+        setLoginPassword('');
+        setRegName('');
+        setRegEmail('');
+        setRegPassword('');
+      }
+      // If session is returned immediately, App.jsx redirects to /patient automatically
+    } catch (err) {
+      setErrorMessage(err?.message || 'Registration failed. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -151,7 +125,8 @@ export default function LoginPage({ onLoginSuccess }) {
             {/* Top Navigation Mode Tabs */}
             <div className="flex border-b border-slate-200 mb-6 text-xs font-bold">
               <button
-                onClick={() => { setMode('login'); setErrorMessage(''); }}
+                type="button"
+                onClick={() => handleModeSwitch('login')}
                 className={`flex-1 pb-2.5 transition-all ${
                   mode === 'login'
                     ? 'text-[#005963] border-b-2 border-[#005963]'
@@ -161,7 +136,8 @@ export default function LoginPage({ onLoginSuccess }) {
                 Sign In
               </button>
               <button
-                onClick={() => { setMode('user_register'); setErrorMessage(''); }}
+                type="button"
+                onClick={() => handleModeSwitch('user_register')}
                 className={`flex-1 pb-2.5 transition-all ${
                   mode === 'user_register'
                     ? 'text-[#ea580c] border-b-2 border-[#ea580c]'
@@ -172,36 +148,36 @@ export default function LoginPage({ onLoginSuccess }) {
               </button>
             </div>
 
-            {/* Registration Success Banner */}
-            {regSuccessMessage && (
-              <div className="mb-4 p-3 bg-green-50 border border-green-200 text-green-800 text-xs rounded-xl flex items-center gap-2">
-                <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                <span>{regSuccessMessage}</span>
+            {/* Info / Registration Banner */}
+            {infoMessage && (
+              <div className="mb-4 p-3 bg-green-50 border border-green-200 text-green-800 text-xs rounded-xl flex items-start gap-2">
+                <span className="material-symbols-outlined text-[18px] shrink-0">check_circle</span>
+                <span>{infoMessage}</span>
               </div>
             )}
 
             {/* Error Banner */}
-            {errorMessage && (
-              <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center gap-2">
-                <span className="material-symbols-outlined text-[18px]">warning</span>
-                <span>{errorMessage}</span>
+            {displayedError && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-start gap-2">
+                <span className="material-symbols-outlined text-[18px] shrink-0">warning</span>
+                <span>{displayedError}</span>
               </div>
             )}
 
             {/* SIGN IN FORM */}
             {mode === 'login' ? (
               <>
-                {/* Role Tabs */}
+                {/* Portal Tabs (informational; role is verified against Supabase profiles) */}
                 <div className="mb-4">
                   <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                    Select  Portal Access Mode
+                    Portal Access
                   </div>
                   <div className="p-1 bg-slate-100 rounded-xl flex border border-slate-200">
                     <button
                       type="button"
-                      onClick={() => handleRoleSelect('admin')}
+                      onClick={() => setSelectedPortal('admin')}
                       className={`flex-1 py-1.5 px-3 text-center rounded-lg font-bold text-xs transition-all ${
-                        selectedRole === 'admin'
+                        selectedPortal === 'admin'
                           ? 'bg-[#005963] text-white shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
@@ -210,9 +186,9 @@ export default function LoginPage({ onLoginSuccess }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleRoleSelect('doctor')}
+                      onClick={() => setSelectedPortal('doctor')}
                       className={`flex-1 py-1.5 px-3 text-center rounded-lg font-bold text-xs transition-all ${
-                        selectedRole === 'doctor'
+                        selectedPortal === 'doctor'
                           ? 'bg-[#005963] text-white shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
@@ -221,9 +197,9 @@ export default function LoginPage({ onLoginSuccess }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleRoleSelect('patient')}
+                      onClick={() => setSelectedPortal('patient')}
                       className={`flex-1 py-1.5 px-3 text-center rounded-lg font-bold text-xs transition-all ${
-                        selectedRole === 'patient'
+                        selectedPortal === 'patient'
                           ? 'bg-[#ea580c] text-white shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
@@ -231,25 +207,29 @@ export default function LoginPage({ onLoginSuccess }) {
                       Patient
                     </button>
                   </div>
+                  <p className="text-[10px] text-slate-500 mt-1.5">
+                    You will be redirected to the dashboard assigned to your account role.
+                  </p>
                 </div>
 
                 <form onSubmit={handleLoginSubmit} className="flex flex-col gap-4 text-xs font-body-sm">
-                  {/* Username / Email Field */}
+                  {/* Email Field */}
                   <div className="flex flex-col gap-1">
-                    <label className="font-semibold text-on-surface" htmlFor="login_id">
-                      Username or Email Address
+                    <label className="font-semibold text-on-surface" htmlFor="login_email">
+                      Email Address
                     </label>
                     <div className="relative">
                       <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-on-surface-variant">
-                        <span className="material-symbols-outlined text-[18px]">person</span>
+                        <span className="material-symbols-outlined text-[18px]">mail</span>
                       </div>
                       <input
-                        id="login_id"
-                        type="text"
+                        id="login_email"
+                        type="email"
+                        autoComplete="email"
                         required
-                        value={loginIdentifier}
-                        onChange={(e) => setLoginIdentifier(e.target.value)}
-                        placeholder="Enter username or email..."
+                        value={loginEmail}
+                        onChange={(e) => setLoginEmail(e.target.value)}
+                        placeholder="Enter your email address..."
                         className="block w-full pl-9 pr-3 py-2 border border-[#E2E5EA] rounded-md bg-surface-container-lowest text-on-surface focus:outline-none focus:ring-1 focus:ring-primary focus:border-transparent text-xs"
                       />
                     </div>
@@ -266,7 +246,8 @@ export default function LoginPage({ onLoginSuccess }) {
                       </div>
                       <input
                         id="login_pass"
-                        type={showPassword ? "text" : "password"}
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
                         required
                         value={loginPassword}
                         onChange={(e) => setLoginPassword(e.target.value)}
@@ -277,6 +258,7 @@ export default function LoginPage({ onLoginSuccess }) {
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
                         className="absolute inset-y-0 right-0 pr-3 flex items-center text-on-surface-variant hover:text-on-surface transition-colors"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
                       >
                         <span className="material-symbols-outlined text-[18px]">
                           {showPassword ? 'visibility_off' : 'visibility'}
@@ -289,15 +271,16 @@ export default function LoginPage({ onLoginSuccess }) {
                   <div className="pt-1 flex flex-col items-center gap-3">
                     <button
                       type="submit"
-                      className="w-full flex justify-center py-2.5 px-4 rounded-xl bg-[#005963] hover:bg-[#00474f] text-white font-bold text-xs transition-colors focus:outline-none shadow-xs"
+                      disabled={isSubmitting}
+                      className="w-full flex justify-center items-center gap-2 py-2.5 px-4 rounded-xl bg-[#005963] hover:bg-[#00474f] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs transition-colors focus:outline-none shadow-xs"
                     >
-                      Sign In to MediNexa AI {selectedRole.toUpperCase()} Portal
+                      {isSubmitting ? 'Signing in...' : 'Sign In to MediNexa AI'}
                     </button>
                   </div>
                 </form>
               </>
             ) : (
-              /* PATIENT / USER SIGN UP FORM ONLY */
+              /* PATIENT SIGN UP FORM */
               <form onSubmit={handlePatientRegisterSubmit} className="flex flex-col gap-3.5 text-xs font-body-sm">
                 <div className="p-3 bg-orange-50 rounded-xl border border-orange-200 text-[#ea580c] text-[11px] font-semibold flex items-center gap-2">
                   <span className="material-symbols-outlined text-[18px]">account_circle</span>
@@ -305,9 +288,13 @@ export default function LoginPage({ onLoginSuccess }) {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Your Full Name</label>
+                  <label className="block font-semibold text-slate-700 mb-1" htmlFor="reg_name">
+                    Your Full Name
+                  </label>
                   <input
+                    id="reg_name"
                     type="text"
+                    autoComplete="name"
                     required
                     placeholder="e.g. Sarah Jenkins"
                     value={regName}
@@ -317,34 +304,56 @@ export default function LoginPage({ onLoginSuccess }) {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Desired Patient Username or Email</label>
+                  <label className="block font-semibold text-slate-700 mb-1" htmlFor="reg_email">
+                    Email Address
+                  </label>
                   <input
-                    type="text"
+                    id="reg_email"
+                    type="email"
+                    autoComplete="email"
                     required
-                    placeholder="e.g. sarah or sarah@medinexa.ai"
-                    value={regIdentifier}
-                    onChange={(e) => setRegIdentifier(e.target.value)}
+                    placeholder="e.g. sarah@example.com"
+                    value={regEmail}
+                    onChange={(e) => setRegEmail(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-slate-800 focus:outline-none focus:border-[#005963]"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Create Password</label>
-                  <input
-                    type="password"
-                    required
-                    placeholder="Create your password..."
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-slate-800 focus:outline-none focus:border-[#005963]"
-                  />
+                  <label className="block font-semibold text-slate-700 mb-1" htmlFor="reg_password">
+                    Create Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="reg_password"
+                      type={showRegPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      minLength={6}
+                      required
+                      placeholder="Minimum 6 characters..."
+                      value={regPassword}
+                      onChange={(e) => setRegPassword(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 pr-10 py-2 text-slate-800 focus:outline-none focus:border-[#005963]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowRegPassword(!showRegPassword)}
+                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-on-surface-variant hover:text-on-surface transition-colors"
+                      aria-label={showRegPassword ? 'Hide password' : 'Show password'}
+                    >
+                      <span className="material-symbols-outlined text-[18px]">
+                        {showRegPassword ? 'visibility_off' : 'visibility'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#ea580c] hover:bg-[#d94e07] text-white font-bold text-xs transition-colors mt-2 shadow-xs"
+                  disabled={isSubmitting}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#ea580c] hover:bg-[#d94e07] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs transition-colors mt-2 shadow-xs"
                 >
-                  Create MediNexa AI Patient Account & Sign In
+                  {isSubmitting ? 'Creating Account...' : 'Create MediNexa AI Patient Account'}
                 </button>
               </form>
             )}
@@ -356,7 +365,7 @@ export default function LoginPage({ onLoginSuccess }) {
               shield_lock
             </span>
             <span className="text-[11px] text-slate-500 font-medium">
-              MediNexa AI • Healthcare AI Management Platform
+              MediNexa AI • Secured by Supabase Auth
             </span>
           </div>
         </div>

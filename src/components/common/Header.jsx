@@ -144,7 +144,8 @@ export default function Header({ userSession, onLogout }) {
 
         </div>
 
-        {/* Patient Search Bar */}
+        {/* Patient Search Bar (staff only) */}
+        {currentRole !== 'patient' ? (
         <div className="relative max-w-md w-full mx-4 hidden md:block">
 
           <div className="relative group">
@@ -213,6 +214,9 @@ export default function Header({ userSession, onLogout }) {
           )}
 
         </div>
+        ) : (
+          <div className="flex-1" />
+        )}
 
         {/* Header Actions */}
         <div className="flex items-center space-x-3">
@@ -251,7 +255,7 @@ export default function Header({ userSession, onLogout }) {
                 notifications
               </span>
 
-              {notifications.length > 0 && (
+              {notifications.some(n => !n.isRead) && (
                 <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-error rounded-full border-2 border-surface-container-lowest animate-pulse"></span>
               )}
 

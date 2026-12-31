@@ -3,21 +3,21 @@ import { useApp } from '../../context/AppContext';
 import { getDiagnosisPrescription } from '../../data/datasetClassifier';
 
 export default function Prescriptions() {
-  const { patients, selectedPatient: activeContextPatient, setSelectedPatientId, setPatients } = useApp();
+  const { patients, selectedPatient: activeContextPatient, setSelectedPatientId, addPrescription, loggedInUser } = useApp();
 
   const selectedPatient = activeContextPatient || patients[0] || {
-    id: 'p1',
-    name: 'Sample Patient',
-    dob: '1985-04-22',
-    age: 38,
-    mrn: '102-44-8899',
-    gender: 'Female',
-    ward: 'General Ward',
-    bed: '101',
+    id: '',
+    name: 'No patient selected',
+    dob: 'N/A',
+    age: 0,
+    mrn: '—',
+    gender: 'N/A',
+    ward: 'Unassigned',
+    bed: '—',
     allergies: [],
     medications: [],
-    problems: [{ name: 'Acute Viral Upper Respiratory Infection (Cold & Fever)' }],
-    doctor: 'Dr. S. Chen'
+    problems: [{ name: 'Acute Viral Upper Respiratory Infection' }],
+    doctor: loggedInUser?.name || 'Dr. S. Chen'
   };
 
   const primaryDiag = selectedPatient?.problems?.[0]?.name || 'Acute Viral Upper Respiratory Infection';
@@ -26,9 +26,10 @@ export default function Prescriptions() {
   const [medication, setMedication] = useState(suggestedRxList[0]?.name?.split(' ')[0] || 'Paracetamol');
   const [dosage, setDosage] = useState('500 mg');
   const [frequency, setFrequency] = useState('BID (Twice daily)');
-  const [startDate, setStartDate] = useState('2023-10-24');
-  const [endDate, setEndDate] = useState('2023-11-07');
+  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
   const [instructions, setInstructions] = useState(suggestedRxList[0]?.instructions || 'Take with food.');
+  const [isSaving, setIsSaving] = useState(false);
 
   // Pre-fill when selected patient changes
   useEffect(() => {
@@ -47,49 +48,66 @@ export default function Prescriptions() {
   const hasPenicillinAllergy = patientAllergies.some(a => a.toLowerCase().includes('penicillin'));
   const isConflict = medication.toLowerCase().includes('amoxicillin') || medication.toLowerCase().includes('penicillin');
 
-  const handleAuthorize = (e) => {
+  const handleAuthorize = async (e) => {
     e.preventDefault();
+    if (!selectedPatient.id) {
+      alert('Please select a patient first.');
+      return;
+    }
     if (isConflict && hasPenicillinAllergy) {
       alert("WARNING: Medication conflicts with patient's severe Penicillin allergy!");
       return;
     }
 
-    const newMed = {
-      name: `${medication} ${dosage}`,
-      instructions: `${frequency} - ${instructions}`,
-      type: "pill"
-    };
+    setIsSaving(true);
+    try {
+      await addPrescription(selectedPatient.id, {
+        name: `${medication} ${dosage}`,
+        dosage,
+        frequency,
+        instructions: `${frequency} - ${instructions}`,
+        type: 'pill',
+        startDate,
+        endDate,
+        prescriber: loggedInUser?.name || selectedPatient.doctor || 'Dr. S. Chen'
+      });
 
-    setPatients(prev => prev.map(p => {
-      if (p.id === selectedPatient.id) {
-        return { ...p, medications: [newMed, ...(p.medications || [])] };
-      }
-      return p;
-    }));
-
-    alert(`Prescription for ${medication} successfully authorized and added to ${selectedPatient.name}'s chart!`);
-    setMedication('');
+      alert(`Prescription for ${medication} successfully authorized and saved to ${selectedPatient.name}'s chart!`);
+      setMedication('');
+    } catch (err) {
+      alert(`Failed to authorize prescription: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleQuickAddSuggested = (rxItem) => {
-    const newMed = {
-      name: rxItem.name,
-      instructions: rxItem.instructions,
-      type: rxItem.type || "pill"
-    };
+  const handleQuickAddSuggested = async (rxItem) => {
+    if (!selectedPatient.id) {
+      alert('Please select a patient first.');
+      return;
+    }
+    const exists = (selectedPatient.medications || []).some(
+      m => m.name.toLowerCase() === rxItem.name.toLowerCase()
+    );
+    if (exists) {
+      alert(`${rxItem.name} is already on ${selectedPatient.name}'s active prescription chart.`);
+      return;
+    }
 
-    setPatients(prev => prev.map(p => {
-      if (p.id === selectedPatient.id) {
-        const currentMeds = p.medications || [];
-        const exists = currentMeds.some(m => m.name.toLowerCase() === rxItem.name.toLowerCase());
-        if (!exists) {
-          return { ...p, medications: [newMed, ...currentMeds] };
-        }
-      }
-      return p;
-    }));
-
-    alert(`Added ${rxItem.name} directly to ${selectedPatient.name}'s active prescription chart!`);
+    setIsSaving(true);
+    try {
+      await addPrescription(selectedPatient.id, {
+        name: rxItem.name,
+        instructions: rxItem.instructions,
+        type: rxItem.type || 'pill',
+        prescriber: loggedInUser?.name || selectedPatient.doctor || 'Dr. S. Chen'
+      });
+      alert(`Added ${rxItem.name} directly to ${selectedPatient.name}'s active prescription chart!`);
+    } catch (err) {
+      alert(`Failed to add prescription: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -314,9 +332,9 @@ export default function Prescriptions() {
               </button>
               <button
                 type="submit"
-                disabled={isConflict && hasPenicillinAllergy}
+                disabled={isSaving || !selectedPatient.id || (isConflict && hasPenicillinAllergy)}
                 className={`px-4 py-2 rounded-md font-semibold text-on-primary transition-colors flex items-center gap-2 shadow-xs ${
-                  isConflict && hasPenicillinAllergy
+                  isSaving || !selectedPatient.id || (isConflict && hasPenicillinAllergy)
                     ? 'bg-primary-container/50 cursor-not-allowed opacity-60'
                     : 'bg-primary-container hover:bg-primary'
                 }`}
@@ -324,7 +342,7 @@ export default function Prescriptions() {
                 <span className="material-symbols-outlined text-[18px]">
                   {isConflict && hasPenicillinAllergy ? 'lock' : 'check_circle'}
                 </span>
-                Authorize Rx
+                {isSaving ? 'Saving...' : 'Authorize Rx'}
               </button>
             </div>
           </form>

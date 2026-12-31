@@ -1,10 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 
 export default function InvoiceModal() {
   const { isInvoiceModalOpen, selectedInvoice, closeInvoiceModal, recordPayment } = useApp();
+  const [isPaying, setIsPaying] = useState(false);
 
   if (!isInvoiceModalOpen || !selectedInvoice) return null;
+
+  const handleRecordPayment = async () => {
+    setIsPaying(true);
+    try {
+      await recordPayment(selectedInvoice.id);
+    } catch (err) {
+      alert(`Failed to record payment: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setIsPaying(false);
+    }
+  };
 
   const handlePrint = () => {
     window.print();
@@ -156,11 +168,12 @@ export default function InvoiceModal() {
           </button>
           {selectedInvoice.status !== 'Paid' && (
             <button
-              onClick={() => recordPayment(selectedInvoice.id)}
-              className="px-4 py-2 bg-primary-container hover:bg-primary text-on-primary font-semibold text-xs rounded-lg flex items-center gap-2 transition-colors shadow-xs"
+              onClick={handleRecordPayment}
+              disabled={isPaying}
+              className="px-4 py-2 bg-primary-container hover:bg-primary disabled:opacity-60 text-on-primary font-semibold text-xs rounded-lg flex items-center gap-2 transition-colors shadow-xs"
             >
               <span className="material-symbols-outlined text-[18px]">credit_card</span>
-              Record Payment (₹)
+              {isPaying ? 'Recording...' : 'Record Payment (₹)'}
             </button>
           )}
         </div>

@@ -4,6 +4,7 @@ import { useApp } from '../../context/AppContext';
 export default function Sidebar() {
   const {
     currentRole,
+    loggedInUser,
     activeAdminTab,
     setActiveAdminTab,
     activeDoctorTab,
@@ -188,10 +189,10 @@ export default function Sidebar() {
           />
           <div className="ml-3 min-w-0">
             <p className="text-sm font-semibold text-inverse-on-surface truncate">
-              {currentRole === 'admin' ? 'Dr. Sarah Jenkins' : 'Dr. S. Chen'}
+              {loggedInUser?.name || (currentRole === 'admin' ? 'Administrator' : 'Attending Physician')}
             </p>
             <p className="text-xs text-inverse-on-surface/70 truncate">
-              {currentRole === 'admin' ? 'Chief of Staff' : 'Pulmonology'}
+              {loggedInUser?.department || loggedInUser?.title || currentRole}
             </p>
           </div>
         </div>

@@ -3,10 +3,11 @@ import { useApp } from '../../context/AppContext';
 import AddPatientModal from '../doctor/AddPatientModal';
 
 export default function PatientRecords() {
-  const { patients, selectedPatient, setSelectedPatientId, setPatients, setCurrentRole, setActiveDoctorTab } = useApp();
+  const { patients, selectedPatient, setSelectedPatientId, dischargePatient } = useApp();
   const [recordSearch, setRecordSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [isAddPatientOpen, setIsAddPatientOpen] = useState(false);
+  const [isDischarging, setIsDischarging] = useState(false);
 
   const filteredList = patients.filter(p => {
     const searchMatch = p.name.toLowerCase().includes(recordSearch.toLowerCase()) || p.mrn.toLowerCase().includes(recordSearch.toLowerCase());
@@ -14,16 +15,22 @@ export default function PatientRecords() {
     return searchMatch && statusMatch;
   });
 
-  const handleDischarge = (patientId) => {
-    if (window.confirm(`Are you sure you want to discharge ${selectedPatient.name}?`)) {
-      setPatients(prev => prev.filter(p => p.id !== patientId));
+  const handleDischarge = async (patientId) => {
+    if (!selectedPatient) return;
+    if (!window.confirm(`Are you sure you want to discharge ${selectedPatient.name}?`)) return;
+    setIsDischarging(true);
+    try {
+      await dischargePatient(patientId);
+    } catch (err) {
+      alert(`Failed to discharge patient: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setIsDischarging(false);
     }
   };
 
   const handleOpenDoctorAiChart = (patientId) => {
     setSelectedPatientId(patientId);
-    setCurrentRole('doctor');
-    setActiveDoctorTab('patientDetail');
+    alert('AI diagnostic chart editing is restricted to the Doctor portal. Please sign in with a Doctor account to access it.');
   };
 
   return (
@@ -159,10 +166,11 @@ export default function PatientRecords() {
                   </button>
                   <button
                     onClick={() => handleDischarge(selectedPatient.id)}
-                    className="px-3 py-1.5 border border-error text-error text-xs font-semibold rounded-md hover:bg-error-container transition-colors flex items-center gap-1"
+                    disabled={isDischarging}
+                    className="px-3 py-1.5 border border-error text-error text-xs font-semibold rounded-md hover:bg-error-container disabled:opacity-60 transition-colors flex items-center gap-1"
                   >
                     <span className="material-symbols-outlined text-[16px]">logout</span>
-                    Discharge
+                    {isDischarging ? 'Discharging...' : 'Discharge'}
                   </button>
                 </div>
               </div>
@@ -171,15 +179,15 @@ export default function PatientRecords() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-outline-variant/40 mt-4 text-xs">
                 <div>
                   <span className="block font-bold text-[10px] text-outline uppercase mb-0.5">Primary Contact</span>
-                  <span className="text-on-surface font-medium">+91 98765-43210</span>
+                  <span className="text-on-surface font-medium">{selectedPatient.phone || 'Not provided'}</span>
                 </div>
                 <div>
                   <span className="block font-bold text-[10px] text-outline uppercase mb-0.5">Emergency Contact</span>
-                  <span className="text-on-surface font-medium">John Doe (Spouse) - +91 98765-12345</span>
+                  <span className="text-on-surface font-medium">{selectedPatient.emergencyContact || 'Not provided'}</span>
                 </div>
                 <div>
                   <span className="block font-bold text-[10px] text-outline uppercase mb-0.5">Address</span>
-                  <span className="text-on-surface font-medium">456 Connaught Place, New Delhi, India 110001</span>
+                  <span className="text-on-surface font-medium">{selectedPatient.address || 'Not provided'}</span>
                 </div>
               </div>
             </div>
@@ -231,7 +239,7 @@ export default function PatientRecords() {
                   </div>
                   <div>
                     <span className="block text-[10px] font-bold text-outline uppercase mb-1">Chronic Conditions</span>
-                    <span className="text-on-surface font-medium">Type 2 Diabetes, Asthma</span>
+                    <span className="text-on-surface font-medium">{selectedPatient.chronicConditions || 'None recorded'}</span>
                   </div>
                 </div>
               </div>
@@ -245,15 +253,15 @@ export default function PatientRecords() {
                 <div className="grid grid-cols-3 gap-4 text-xs font-data-tabular">
                   <div>
                     <span className="block text-[10px] font-bold text-outline uppercase mb-0.5">Primary Provider</span>
-                    <span className="text-on-surface font-semibold">Star Health Insurance</span>
+                    <span className="text-on-surface font-semibold">{selectedPatient.insuranceProvider || 'Not recorded'}</span>
                   </div>
                   <div>
                     <span className="block text-[10px] font-bold text-outline uppercase mb-0.5">Policy Number</span>
-                    <span className="text-on-surface">STR-998-342-IND</span>
+                    <span className="text-on-surface">{selectedPatient.insurancePolicyNo || '—'}</span>
                   </div>
                   <div>
                     <span className="block text-[10px] font-bold text-outline uppercase mb-0.5">Group Number</span>
-                    <span className="text-on-surface">GRP-7742</span>
+                    <span className="text-on-surface">{selectedPatient.insuranceGroupNo || '—'}</span>
                   </div>
                 </div>
               </div>

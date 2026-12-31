@@ -5,13 +5,22 @@ export default function NewNoteModal() {
   const { isNewNoteModalOpen, setIsNewNoteModalOpen, addClinicalNote, selectedPatient } = useApp();
   const [noteText, setNoteText] = useState('');
   const [noteType, setNoteType] = useState('SOAP Progress Note');
+  const [isSaving, setIsSaving] = useState(false);
 
-  if (!isNewNoteModalOpen) return null;
+  if (!isNewNoteModalOpen || !selectedPatient) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    addClinicalNote(selectedPatient.id, `${noteType}: ${noteText}`);
-    setNoteText('');
+    if (!noteText.trim()) return;
+    setIsSaving(true);
+    try {
+      await addClinicalNote(selectedPatient.id, `${noteType}: ${noteText}`);
+      setNoteText('');
+    } catch (err) {
+      alert(`Failed to save clinical note: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -77,9 +86,10 @@ export default function NewNoteModal() {
             </button>
             <button
               type="submit"
-              className="px-4 py-2 bg-primary text-on-primary rounded-md font-semibold hover:bg-primary-container transition-colors shadow-xs"
+              disabled={isSaving}
+              className="px-4 py-2 bg-primary text-on-primary rounded-md font-semibold hover:bg-primary-container disabled:opacity-60 transition-colors shadow-xs"
             >
-              Save Note
+              {isSaving ? 'Saving...' : 'Save Note'}
             </button>
           </div>
         </form>
