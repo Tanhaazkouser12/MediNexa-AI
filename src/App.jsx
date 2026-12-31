@@ -1,24 +1,11 @@
 import React, { useEffect } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
-import Header from './components/common/Header';
-import Sidebar from './components/common/Sidebar';
 import LoginPage from './components/common/LoginPage';
 
-// Common Views
-import Schedules from './components/common/Schedules';
-import ClinicalReports from './components/common/ClinicalReports';
-
-// Admin Views
-import MainDashboard from './components/admin/MainDashboard';
-import PatientRecords from './components/admin/PatientRecords';
-
-// Doctor Views
-import DoctorDashboard from './components/doctor/DoctorDashboard';
-import PatientDetailAI from './components/doctor/PatientDetailAI';
-import Prescriptions from './components/doctor/Prescriptions';
-
-// Patient View
-import PatientHome from './components/patient/PatientHome';
+// Role-specific layouts (each has its own sidebar/navigation and visual design)
+import AdminLayout from './components/admin/AdminLayout';
+import DoctorLayout from './components/doctor/DoctorLayout';
+import PatientLayout from './components/patient/PatientLayout';
 
 const ROLE_PATHS = {
   admin: '/admin',
@@ -43,101 +30,8 @@ function AuthLoadingScreen() {
   );
 }
 
-function AdminDashboardShell({ userSession, onLogout }) {
-  const { activeAdminTab, dataError, dataLoading, loadStaffData } = useApp();
-
-  return (
-    <div className="min-h-screen flex flex-col bg-background text-on-surface">
-      <Header userSession={userSession} onLogout={onLogout} />
-      <div className="flex h-[calc(100vh-64px)] overflow-hidden">
-        <Sidebar />
-        <main className="flex-1 md:ml-[260px] h-full overflow-y-auto p-4 md:p-8 bg-background">
-          <div className="max-w-[1440px] mx-auto">
-            {dataError && (
-              <div className="mb-4 p-3 rounded-xl border border-error/30 bg-error/10 text-error text-xs flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[18px]">error</span>
-                  <span>{dataError}</span>
-                </div>
-                <button
-                  onClick={loadStaffData}
-                  className="px-3 py-1 rounded-md bg-error text-white font-semibold hover:opacity-90"
-                >
-                  Retry
-                </button>
-              </div>
-            )}
-            {dataLoading && (
-              <div className="mb-4 text-xs text-on-surface-variant flex items-center gap-2">
-                <span className="material-symbols-outlined text-[16px] animate-spin">progress_activity</span>
-                Syncing data with Supabase...
-              </div>
-            )}
-            {activeAdminTab === 'dashboard' && <MainDashboard />}
-            {activeAdminTab === 'records' && <PatientRecords />}
-            {activeAdminTab === 'prescriptions' && <Prescriptions />}
-            {activeAdminTab === 'schedules' && <Schedules />}
-            {activeAdminTab === 'reports' && <ClinicalReports />}
-          </div>
-        </main>
-      </div>
-    </div>
-  );
-}
-
-function DoctorDashboardShell({ userSession, onLogout }) {
-  const { activeDoctorTab, dataError, dataLoading, loadStaffData } = useApp();
-
-  return (
-    <div className="min-h-screen flex flex-col bg-background text-on-surface">
-      <Header userSession={userSession} onLogout={onLogout} />
-      <div className="flex h-[calc(100vh-64px)] overflow-hidden">
-        <Sidebar />
-        <main className="flex-1 md:ml-[260px] h-full overflow-y-auto p-4 md:p-8 bg-background">
-          <div className="max-w-[1440px] mx-auto">
-            {dataError && (
-              <div className="mb-4 p-3 rounded-xl border border-error/30 bg-error/10 text-error text-xs flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[18px]">error</span>
-                  <span>{dataError}</span>
-                </div>
-                <button
-                  onClick={loadStaffData}
-                  className="px-3 py-1 rounded-md bg-error text-white font-semibold hover:opacity-90"
-                >
-                  Retry
-                </button>
-              </div>
-            )}
-            {dataLoading && (
-              <div className="mb-4 text-xs text-on-surface-variant flex items-center gap-2">
-                <span className="material-symbols-outlined text-[16px] animate-spin">progress_activity</span>
-                Syncing data with Supabase...
-              </div>
-            )}
-            {activeDoctorTab === 'roster' && <DoctorDashboard />}
-            {activeDoctorTab === 'patientDetail' && <PatientDetailAI />}
-            {activeDoctorTab === 'prescriptions' && <Prescriptions />}
-            {activeDoctorTab === 'schedules' && <Schedules />}
-            {activeDoctorTab === 'reports' && <ClinicalReports />}
-          </div>
-        </main>
-      </div>
-    </div>
-  );
-}
-
-function PatientDashboardShell({ userSession, onLogout }) {
-  return (
-    <div className="min-h-screen flex flex-col bg-background text-on-surface">
-      <Header userSession={userSession} onLogout={onLogout} />
-      <PatientHome />
-    </div>
-  );
-}
-
 function RoleRouter() {
-  const { session, currentRole, loggedInUser, authLoading, signOut } = useApp();
+  const { session, currentRole, authLoading, signOut } = useApp();
 
   // Enforce URL path guard so users cannot stay on /login or another role's path
   useEffect(() => {
@@ -177,15 +71,15 @@ function RoleRouter() {
   }
 
   if (currentRole === 'admin') {
-    return <AdminDashboardShell userSession={loggedInUser} onLogout={handleLogout} />;
+    return <AdminLayout onLogout={handleLogout} />;
   }
 
   if (currentRole === 'doctor') {
-    return <DoctorDashboardShell userSession={loggedInUser} onLogout={handleLogout} />;
+    return <DoctorLayout onLogout={handleLogout} />;
   }
 
   if (currentRole === 'patient') {
-    return <PatientDashboardShell userSession={loggedInUser} onLogout={handleLogout} />;
+    return <PatientLayout onLogout={handleLogout} />;
   }
 
   return <LoginPage />;

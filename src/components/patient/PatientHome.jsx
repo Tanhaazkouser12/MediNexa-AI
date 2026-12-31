@@ -75,11 +75,12 @@ export default function PatientHome() {
     loggedInUser,
     selectedPatient,
     appointments,
-    setNotifications
+    setNotifications,
+    activePatientTab: activeTab,
+    setActivePatientTab: setActiveTab
   } = useApp();
 
   const [isApptModalOpen, setIsApptModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('home');
   const [selectedSpecialty, setSelectedSpecialty] = useState('All Specialties');
 
   const [refillSent, setRefillSent] = useState(false);
